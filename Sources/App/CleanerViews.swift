@@ -108,21 +108,29 @@ final class UninstallerState: ObservableObject {
     @Published var appSize: Int64 = 0
     @Published var leftovers: [CleanItem] = []
     @Published var orphans: [CleanItem] = []
+    @Published var background: [BackgroundItem] = []
+    @Published var appBackground: [BackgroundItem] = []
     @Published var loading = false
     @Published var search = ""
     @Published var result: String?
 
     func loadApps() {
-        Task.detached { let a = Cleaner.installedApps(); await MainActor.run { self.apps = a } }
+        Task.detached {
+            let a = Cleaner.installedApps()
+            let b = Cleaner.backgroundItems(installed: a)
+            await MainActor.run { self.apps = a; self.background = b }
+        }
     }
 
     func select(_ a: Cleaner.AppEntry) {
-        selected = a; leftovers = []; appSize = 0; loading = true; result = nil
+        selected = a; leftovers = []; appBackground = []; appSize = 0; loading = true; result = nil
+        let all = background
         Task.detached {
-            let l = Cleaner.leftovers(for: a), size = FileSize.of(a.url)
+            let l = Cleaner.leftovers(for: a) + Cleaner.systemLeftovers(for: a), size = FileSize.of(a.url)
+            let bg = Cleaner.backgroundItems(for: a, all: all)
             await MainActor.run {
                 guard self.selected == a else { return }
-                self.leftovers = l; self.appSize = size; self.loading = false
+                self.leftovers = l; self.appBackground = bg; self.appSize = size; self.loading = false
             }
         }
     }
@@ -140,10 +148,20 @@ final class UninstallerState: ObservableObject {
         guard let a = selected else { return }
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID) { app.terminate() }
         try? await Task.sleep(nanoseconds: 800_000_000)
+        let bg = await Cleaner.removeBackground(appBackground.filter(\.selected))
         let urls = [a.url] + leftovers.filter(\.selected).map(\.url)
         let r = await Cleaner.moveToTrash(urls)
-        result = "\(a.name): \(r.moved)개 항목을 휴지통으로 옮겼습니다." + (r.failed.isEmpty ? "" : " \(r.failed.count)개 실패.")
-        selected = nil; leftovers = []
+        result = "\(a.name): \(r.moved + bg.moved)개 항목을 휴지통으로 옮겼습니다."
+            + (bg.moved > 0 ? " 백그라운드 항목 \(bg.moved)개는 중지 후 제거했습니다." : "")
+            + (r.failed.count + bg.failed > 0 ? " \(r.failed.count + bg.failed)개 실패." : "")
+        selected = nil; leftovers = []; appBackground = []
+        loadApps()
+    }
+
+    func removeBackground() async {
+        let r = await Cleaner.removeBackground(background.filter(\.selected))
+        result = "백그라운드 항목 \(r.moved)개를 중지하고 휴지통으로 옮겼습니다."
+            + (r.failed > 0 ? " \(r.failed)개 실패" + (r.error.map { "(\($0))" } ?? "") + "." : "")
         loadApps()
     }
 
@@ -159,6 +177,7 @@ struct UninstallerPage: View {
     @StateObject private var s = UninstallerState.shared
     @State private var confirmApp = false
     @State private var confirmOrphans = false
+    @State private var confirmBackground = false
 
     var filtered: [Cleaner.AppEntry] {
         s.search.isEmpty ? s.apps : s.apps.filter { $0.name.localizedCaseInsensitiveContains(s.search) || $0.bundleID.contains(s.search) }
@@ -203,6 +222,10 @@ struct UninstallerPage: View {
                     Row(label: "앱 크기", value: Fmt.bytes(Double(s.appSize)))
                     Row(label: "관련 파일", value: "\(s.leftovers.count)개 · \(Fmt.bytes(Double(s.leftovers.filter(\.selected).reduce(0) { $0 + $1.size })))")
                     ForEach($s.leftovers) { $item in ItemRow(item: $item) }
+                    if !s.appBackground.isEmpty {
+                        Text("백그라운드 항목 (중지 후 제거)").font(.caption.weight(.semibold)).padding(.top, 4)
+                        ForEach($s.appBackground) { $b in BackgroundRow(item: $b) }
+                    }
                     Button("앱과 관련 파일 삭제…") { confirmApp = true }
                         .buttonStyle(.borderedProminent).tint(.red).disabled(s.loading)
                 } else {
@@ -210,6 +233,17 @@ struct UninstallerPage: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        Card(title: "백그라운드 항목 (\(s.background.count))") {
+            Text("로그인 시 자동 실행되거나 백그라운드에서 도는 에이전트·데몬·권한 헬퍼입니다. 앱을 지워도 남는 경우가 많아, 실행 파일이나 소유 앱이 사라진 항목은 잔여로 표시하고 기본 선택합니다. 제거하면 즉시 중지하고 휴지통으로 옮깁니다(시스템 항목은 관리자 암호 필요).")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("다시 찾기") { s.loadApps() }
+                Spacer()
+                Text("잔여 \(s.background.filter(\.orphan).count)개").foregroundStyle(.secondary).font(.callout)
+                Button("선택 항목 중지·제거…") { confirmBackground = true }.disabled(!s.background.contains(where: \.selected))
+            }
+            ForEach($s.background) { $b in BackgroundRow(item: $b) }
         }
         Card(title: "삭제된 앱의 잔여 파일") {
             Text("이미 지운 앱이 남긴 설정·캐시입니다. 이름만으로 판별하므로 기본 선택 해제 상태이며, 확인 후 선택하세요.")
@@ -224,12 +258,98 @@ struct UninstallerPage: View {
             ForEach($s.orphans) { $item in ItemRow(item: $item) }
         }
         .onAppear { if s.apps.isEmpty { s.loadApps() } }
-        .confirmationDialog("\(s.selected?.name ?? "")과 관련 파일 \(s.leftovers.filter(\.selected).count)개를 휴지통으로 옮길까요?",
-                            isPresented: $confirmApp) {
-            Button("삭제", role: .destructive) { Task { await s.uninstall() } }
-        } message: { Text("실행 중이면 먼저 종료합니다. 휴지통에서 되돌릴 수 있습니다.") }
-        .confirmationDialog("선택한 잔여 파일 \(s.orphans.filter(\.selected).count)개를 휴지통으로 옮길까요?", isPresented: $confirmOrphans) {
-            Button("휴지통으로 이동", role: .destructive) { Task { await s.removeOrphans() } }
+        .sheet(isPresented: $confirmApp) {
+            ReviewSheet(title: "\(s.selected?.name ?? "앱") 삭제 확인",
+                        message: "아래 항목을 확인한 뒤 삭제하세요. 앱이 실행 중이면 먼저 종료하고, 백그라운드 항목은 중지한 뒤 휴지통으로 옮깁니다.",
+                        rows: (s.selected.map { [ReviewRow(name: $0.name + ".app", detail: "앱 본체 · " + Fmt.bytes(Double(s.appSize)), path: $0.url.path)] } ?? [])
+                            + s.leftovers.filter(\.selected).map { ReviewRow(name: $0.name, detail: "관련 파일 · " + Fmt.bytes(Double($0.size)), path: $0.url.path) }
+                            + s.appBackground.filter(\.selected).map { ReviewRow(name: $0.label, detail: $0.kind.rawValue + ($0.needsAdmin ? " · 관리자 암호 필요" : ""), path: $0.url.path) },
+                        action: "삭제") { Task { await s.uninstall() } }
         }
+        .sheet(isPresented: $confirmBackground) {
+            ReviewSheet(title: "백그라운드 항목 제거 확인",
+                        message: "선택한 항목을 중지하고 휴지통으로 옮깁니다. 해당 앱의 자동 업데이트·동기화 같은 기능이 멈출 수 있습니다.",
+                        rows: s.background.filter(\.selected).map { ReviewRow(name: $0.label, detail: "\($0.kind.rawValue) · \($0.status)", path: $0.url.path, warn: !$0.orphan) },
+                        action: "중지 후 제거") { Task { await s.removeBackground() } }
+        }
+        .sheet(isPresented: $confirmOrphans) {
+            ReviewSheet(title: "잔여 파일 삭제 확인",
+                        message: "이름으로만 판별한 항목입니다. 사용 중인 앱의 파일이 아닌지 확인하세요.",
+                        rows: s.orphans.filter(\.selected).map { ReviewRow(name: $0.name, detail: Fmt.bytes(Double($0.size)), path: $0.url.path) },
+                        action: "휴지통으로 이동") { Task { await s.removeOrphans() } }
+        }
+    }
+}
+
+struct BackgroundRow: View {
+    @Binding var item: BackgroundItem
+    var body: some View {
+        HStack {
+            Toggle("", isOn: $item.selected).labelsHidden()
+            Image(systemName: item.orphan ? "exclamationmark.triangle.fill" : "gearshape.2")
+                .foregroundStyle(item.orphan ? .orange : .secondary).frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.label).lineLimit(1).truncationMode(.middle)
+                Text("\(item.kind.rawValue) · \(item.status)").font(.caption).foregroundStyle(item.orphan ? .orange : .secondary)
+            }
+            Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
+                .buttonStyle(.borderless).help(item.program ?? item.url.path)
+            Spacer()
+            if item.needsAdmin { Image(systemName: "lock.fill").foregroundStyle(.tertiary).help("관리자 암호 필요") }
+        }
+        .font(.callout)
+    }
+}
+
+struct ReviewRow: Identifiable {
+    var id: String { path }
+    var name: String
+    var detail: String
+    var path: String
+    var warn = false
+}
+
+/// 삭제 전 확인: 지울 항목을 모두 보여주고, 확인 체크 후에만 실행
+struct ReviewSheet: View {
+    var title: String
+    var message: String
+    var rows: [ReviewRow]
+    var action: String
+    var perform: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var checked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.title3.weight(.semibold))
+            Text(message).font(.callout).foregroundStyle(.secondary)
+            Text("\(rows.count)개 항목").font(.caption.weight(.semibold))
+            List(rows) { r in
+                HStack {
+                    Image(systemName: r.warn ? "exclamationmark.triangle.fill" : "trash").foregroundStyle(r.warn ? .orange : .secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(r.name).lineLimit(1).truncationMode(.middle)
+                        Text(r.detail).font(.caption).foregroundStyle(r.warn ? .orange : .secondary)
+                        Text(r.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.path)]) } label: { Image(systemName: "magnifyingglass") }
+                        .buttonStyle(.borderless)
+                }
+            }
+            .frame(minHeight: 220)
+            if rows.contains(where: \.warn) {
+                Label("주황색 항목은 설치된 앱이 사용 중일 수 있습니다.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+            }
+            Toggle("목록을 확인했고, 휴지통으로 옮기는 데 동의합니다", isOn: $checked)
+            HStack {
+                Spacer()
+                Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(action) { dismiss(); perform() }
+                    .buttonStyle(.borderedProminent).tint(.red).disabled(!checked || rows.isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 520, height: 460)
     }
 }

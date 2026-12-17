@@ -78,7 +78,9 @@ struct HiderCard: View {
     var body: some View {
         Card(title: "메뉴바 아이콘 숨기기") {
             Toggle("숨기기 사용", isOn: $hider.enabled)
-            Text("켜면 메뉴바에 ‹ 버튼과 구분선(|)이 생깁니다. ⌘ 키를 누른 채 숨길 아이콘을 구분선 왼쪽으로 끌어 놓고, ‹ 버튼으로 접고 펼치세요.")
+            Toggle("마우스를 | 막대에 올리면 펼치고, 벗어나면 다시 숨기기", isOn: $hider.hoverReveal)
+                .disabled(!hider.enabled)
+            Text("켜면 메뉴바에 | 막대와 구분선이 생깁니다. ⌘ 키를 누른 채 숨길 아이콘을 구분선 왼쪽으로 끌어 놓으세요. | 막대에 마우스를 올리거나 클릭하면 펼쳐지고(‖), 벗어나면 다시 숨겨집니다.")
                 .font(.caption).foregroundStyle(.secondary)
             Picker("펼친 뒤 자동으로 접기", selection: $hider.autoCollapse) {
                 Text("안 함").tag(0.0)

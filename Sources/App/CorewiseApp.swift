@@ -4,6 +4,8 @@ import SwiftUI
 struct BarItem: Hashable {
     var symbol: String
     var value: String
+    /// 가장 긴 값 기준 고정 폭 → 숫자가 바뀌어도 메뉴바가 흔들리지 않음
+    var widest: String = "100%"
 }
 
 enum Metric {
@@ -30,7 +32,11 @@ struct BarLabelView: View {
             ForEach(items, id: \.self) { i in
                 HStack(spacing: 2) {
                     Image(systemName: i.symbol).font(.system(size: 11.5, weight: .medium))
-                    Text(i.value).font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    ZStack(alignment: .trailing) {
+                        Text(i.widest).hidden()
+                        Text(i.value)
+                    }
+                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                 }
             }
         }
@@ -66,12 +72,12 @@ struct CorewiseApp: App {
         if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total))) }
         if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio))) }
         if barGPU { out.append(BarItem(symbol: "cube.transparent", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0))) }
-        if barTemp, let t = model.cpuTemp { out.append(BarItem(symbol: "thermometer.medium", value: String(format: "%.0f°", t))) }
+        if barTemp, let t = model.cpuTemp { out.append(BarItem(symbol: "thermometer.medium", value: String(format: "%.0f°", t), widest: "100°")) }
         if barFan, let f = Metric.fanPercent(model.fans) { out.append(BarItem(symbol: "fan", value: Fmt.pct(f))) }
         if barDisk { out.append(BarItem(symbol: "internaldrive", value: Fmt.pct(model.disk.usedRatio))) }
         if barNet {
-            out.append(BarItem(symbol: "arrow.down", value: Fmt.shortRate(model.network.down)))
-            out.append(BarItem(symbol: "arrow.up", value: Fmt.shortRate(model.network.up)))
+            out.append(BarItem(symbol: "arrow.down", value: Fmt.shortRate(model.network.down), widest: "99.9M"))
+            out.append(BarItem(symbol: "arrow.up", value: Fmt.shortRate(model.network.up), widest: "99.9M"))
         }
         if barBattery, model.battery.present {
             out.append(BarItem(symbol: Metric.batterySymbol(model.battery.percent, charging: model.battery.charging),

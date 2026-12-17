@@ -17,16 +17,14 @@ struct MenuView: View {
                 Text(model.daemonAlive ? "제어 중" : "모니터링").font(.caption).foregroundStyle(.secondary)
             }
 
-            let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
+            let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
             LazyVGrid(columns: cols, spacing: 6) {
                 Tile(icon: "cpu", title: "CPU", value: Fmt.pct(model.cpu.total),
-                     sub: "사용자 \(Fmt.pct(model.cpu.user))", history: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total))
+                     sub: model.cpuTemp.map { String(format: "%.0f°C", $0) } ?? "온도 --", history: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total))
                 Tile(icon: "memorychip", title: "메모리", value: Fmt.pct(model.memory.usedRatio), sub: Fmt.bytes(model.memory.used),
                      history: model.memHistory.values, maxValue: 1, color: model.memory.pressure >= 2 ? .orange : .purple)
                 Tile(icon: "cube.transparent", title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0),
                      sub: model.gpuTemp.map { String(format: "%.0f°C", $0) }, history: model.gpuHistory.values, maxValue: 1, color: .teal)
-                Tile(icon: "thermometer.medium", title: "CPU 온도", value: model.cpuTemp.map { String(format: "%.0f°C", $0) } ?? "--",
-                     sub: model.config.mode.title, history: model.tempHistory.values, maxValue: 105, color: .orange)
                 Tile(icon: "fan", title: "팬", value: Metric.fanPercent(model.fans).map(Fmt.pct) ?? "없음",
                      sub: model.maxFanRPM.map { "\(Int($0)) RPM" }, history: model.fans.isEmpty ? [] : model.fanHistory.values, color: .blue)
                 Tile(icon: model.battery.present ? Metric.batterySymbol(model.battery.percent, charging: model.battery.charging) : "powerplug",
@@ -77,7 +75,7 @@ struct MenuView: View {
             .controlSize(.small)
         }
         .padding(12)
-        .frame(width: 390)
+        .frame(width: 430)
     }
 
     func statusLine(_ d: DaemonStatus) -> String {
