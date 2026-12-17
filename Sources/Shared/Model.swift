@@ -1,0 +1,130 @@
+import Foundation
+
+enum FanMode: String, Codable, CaseIterable, Identifiable {
+    case system, silent, smart, work, performance, max, fixed
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: return "시스템 자동"
+        case .silent: return "조용히"
+        case .smart: return "스마트"
+        case .work: return "작업"
+        case .performance: return "고성능"
+        case .max: return "최대"
+        case .fixed: return "고정 속도"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .system: return "Apple 기본 제어로 돌려줍니다."
+        case .silent: return "80°C 전까지 최소 RPM. 문서·웹 작업용."
+        case .smart: return "평소엔 조용히, 부하·지정 앱 감지 시 선제 냉각."
+        case .work: return "스로틀링 온도 전에 미리 식혀 클럭 유지."
+        case .performance: return "온도를 최대한 낮게. 빌드·렌더링·게임."
+        case .max: return "모든 팬 최대 RPM."
+        case .fixed: return "지정한 비율로 고정."
+        }
+    }
+}
+
+struct FanConfig: Codable, Equatable {
+    var mode: FanMode = .smart
+    var fixedPercent: Double = 0.5
+    /// 앱이 감지한 '부스트 앱' 실행 여부 (스마트 모드에서 고성능 커브 사용)
+    var boost: Bool = false
+    var battery = BatteryConfig()
+    var turbo: TurboMode = .system
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        mode = try c.decodeIfPresent(FanMode.self, forKey: .mode) ?? .smart
+        fixedPercent = try c.decodeIfPresent(Double.self, forKey: .fixedPercent) ?? 0.5
+        boost = try c.decodeIfPresent(Bool.self, forKey: .boost) ?? false
+        battery = try c.decodeIfPresent(BatteryConfig.self, forKey: .battery) ?? BatteryConfig()
+        turbo = try c.decodeIfPresent(TurboMode.self, forKey: .turbo) ?? .system
+    }
+}
+
+/// 터보 부스트 제어 (macOS 저전력 모드로 CPU 최대 클럭 제한)
+enum TurboMode: String, Codable, CaseIterable, Identifiable {
+    case system, on, off, offOnBattery
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: return "건드리지 않음"
+        case .on: return "터보 켜기"
+        case .off: return "터보 끄기"
+        case .offOnBattery: return "배터리에서만 끄기"
+        }
+    }
+    var shortTitle: String {
+        switch self {
+        case .system: return "자동"
+        case .on: return "켜기"
+        case .off: return "끄기"
+        case .offOnBattery: return "배터리만 끄기"
+        }
+    }
+}
+
+struct TurboStatus: Codable { var lowPowerAC: Bool?; var lowPowerBattery: Bool? }
+
+struct BatteryConfig: Codable, Equatable {
+    /// 과충전 방지: 충전 상한 유지
+    var limitEnabled = true
+    var limit = 80                       // 50~100
+    /// 상한에서 이만큼 떨어지면 다시 충전 (잦은 충·방전 반복 방지)
+    var sailing = 5
+    /// 최적화 충전: 고온(배터리 40°C↑)이면 충전 일시정지
+    var heatProtection = true
+    /// 상한보다 높으면 어댑터 연결 중에도 상한까지 방전
+    var dischargeToLimit = false
+    /// 한 번만 100%까지 완충 (전원 분리 시 해제)
+    var topUp = false
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        limitEnabled = try c.decodeIfPresent(Bool.self, forKey: .limitEnabled) ?? true
+        limit = min(100, max(50, try c.decodeIfPresent(Int.self, forKey: .limit) ?? 80))
+        sailing = min(20, max(1, try c.decodeIfPresent(Int.self, forKey: .sailing) ?? 5))
+        heatProtection = try c.decodeIfPresent(Bool.self, forKey: .heatProtection) ?? true
+        dischargeToLimit = try c.decodeIfPresent(Bool.self, forKey: .dischargeToLimit) ?? false
+        topUp = try c.decodeIfPresent(Bool.self, forKey: .topUp) ?? false
+    }
+}
+
+struct BatteryControlStatus: Codable {
+    var method: String
+    var chargingAllowed: Bool
+    var discharging: Bool
+    var reason: String
+    var canDischarge: Bool? = nil
+}
+
+struct DaemonStatus: Codable {
+    var timestamp: Date
+    var mode: FanMode
+    var effectiveCurve: String
+    var cpuTemp: Double?
+    var gpuTemp: Double?
+    var load: Double
+    var demand: Double?
+    var targets: [Double]
+    var message: String?
+    var battery: BatteryControlStatus?
+    var turbo: TurboStatus?
+}
+
+enum Paths {
+    static let configDir = URL(fileURLWithPath: "/Users/Shared/Corewise")
+    static let config = configDir.appendingPathComponent("config.json")
+    static let statusDir = URL(fileURLWithPath: "/Library/Application Support/Corewise")
+    static let status = statusDir.appendingPathComponent("status.json")
+}
+
+enum JSON {
+    static let enc: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = .prettyPrinted; return e }()
+    static let dec: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
+}

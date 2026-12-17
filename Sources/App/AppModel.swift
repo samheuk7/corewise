@@ -1,0 +1,143 @@
+import AppKit
+import Combine
+import ServiceManagement
+
+@MainActor
+final class AppModel: ObservableObject {
+    // 팬·온도
+    @Published var fans: [FanInfo] = []
+    @Published var sensors: [SensorReading] = []
+    @Published var cpuTemp: Double?
+    @Published var gpuTemp: Double?
+    @Published var daemon: DaemonStatus?
+    @Published var smcError: String?
+    // 성능
+    @Published var cpu = CPUSnapshot(total: 0, user: 0, system: 0, cores: [])
+    @Published var memory = MemorySampler.sample()
+    @Published var gpus: [GPUSnapshot] = []
+    @Published var disk = DiskSnapshot(total: 0, free: 0, readRate: 0, writeRate: 0)
+    @Published var network = NetworkSnapshot(down: 0, up: 0)
+    @Published var processes: [ProcessUsage] = []
+    @Published var battery = BatteryInfo.none
+    @Published var cpuHistory = History()
+    @Published var memHistory = History()
+    @Published var gpuHistory = History()
+    @Published var tempHistory = History()
+    @Published var downHistory = History()
+    @Published var upHistory = History()
+    @Published var readHistory = History()
+    @Published var writeHistory = History()
+    @Published var fanHistory = History()
+    // 설정
+    @Published var runningBoostApps: [String] = []
+    @Published var config: FanConfig { didSet { if config != oldValue { saveConfig() } } }
+    @Published var boostApps: [String] {
+        didSet { UserDefaults.standard.set(boostApps, forKey: "boostApps"); refreshBoost() }
+    }
+    @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+
+    static let defaultBoostApps = [
+        "com.apple.dt.Xcode", "com.apple.FinalCut", "com.apple.Compressor", "com.apple.logic10",
+        "com.adobe.PremierePro", "com.adobe.AfterEffects", "org.blenderfoundation.blender",
+        "com.docker.docker", "fr.handbrake.HandBrake", "com.blackmagic-design.DaVinciResolve",
+        "com.unity3d.UnityEditor5.x", "com.epicgames.UnrealEditor",
+    ]
+
+    private let cpuSampler = CPUSampler()
+    private let diskSampler = DiskSampler()
+    private let netSampler = NetworkSampler()
+    private let procSampler = ProcessSampler()
+    private var timer: Timer?
+    private var tick = 0
+    private var wsObservers: [NSObjectProtocol] = []
+
+    var daemonAlive: Bool { daemon.map { Date().timeIntervalSince($0.timestamp) < 5 } ?? false }
+    var maxFanRPM: Double? { fans.map(\.actual).max() }
+
+    init() {
+        if let d = try? Data(contentsOf: Paths.config), let c = try? JSON.dec.decode(FanConfig.self, from: d) {
+            config = c
+        } else {
+            config = FanConfig()
+        }
+        boostApps = UserDefaults.standard.stringArray(forKey: "boostApps") ?? Self.defaultBoostApps
+        do { try SMC.shared.open() } catch { smcError = "\(error)" }
+        saveConfig()
+        setupLoginItemOnce()
+        refresh()
+        refreshBoost()
+        DisplayManager.shared.start()
+        MenuBarHider.shared.start()
+        wsObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { DisplayManager.shared.restore() }
+        })
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        let nc = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            wsObservers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refreshBoost() }
+            })
+        }
+    }
+
+    func refresh() {
+        tick += 1
+        fans = Fans.readAll()
+        sensors = Sensors.readAll()
+        cpuTemp = Sensors.cpuTemp(sensors)
+        gpuTemp = Sensors.gpuTemp(sensors)
+        cpu = cpuSampler.sample()
+        memory = MemorySampler.sample()
+        gpus = GPUSampler.sample()
+        disk = diskSampler.sample()
+        network = netSampler.sample()
+        battery = BatteryInfo.read()
+        processes = procSampler.sample()
+        cpuHistory.add(cpu.total); memHistory.add(memory.usedRatio)
+        gpuHistory.add(gpus.map(\.utilization).max() ?? 0)
+        tempHistory.add(cpuTemp ?? 0); fanHistory.add(maxFanRPM ?? 0)
+        downHistory.add(network.down); upHistory.add(network.up)
+        readHistory.add(disk.readRate); writeHistory.add(disk.writeRate)
+        if let d = try? Data(contentsOf: Paths.status) { daemon = try? JSON.dec.decode(DaemonStatus.self, from: d) }
+        // 1회 완충은 전원 분리 또는 100% 도달 시 자동 해제
+        if config.battery.topUp, battery.present, !battery.pluggedIn || battery.percent >= 100 {
+            config.battery.topUp = false
+        }
+    }
+
+    func refreshBoost() {
+        let set = Set(boostApps)
+        runningBoostApps = NSWorkspace.shared.runningApplications
+            .filter { $0.bundleIdentifier.map(set.contains) ?? false }
+            .compactMap { $0.localizedName }
+        let b = !runningBoostApps.isEmpty
+        if config.boost != b { config.boost = b }
+    }
+
+    func saveConfig() {
+        try? FileManager.default.createDirectory(at: Paths.configDir, withIntermediateDirectories: true)
+        if let d = try? JSON.enc.encode(config) { try? d.write(to: Paths.config, options: .atomic) }
+    }
+
+    /// 첫 실행 때 한 번만 로그인 항목에 자동 등록 (이후엔 사용자의 설정을 존중)
+    private func setupLoginItemOnce() {
+        let key = "didSetupLoginItem"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        if SMAppService.mainApp.status != .enabled { setLaunchAtLogin(true) }
+    }
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch { NSLog("login item: \(error)") }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func addBoostApp(url: URL) {
+        guard let id = Bundle(url: url)?.bundleIdentifier, !boostApps.contains(id) else { return }
+        boostApps.append(id)
+    }
+}

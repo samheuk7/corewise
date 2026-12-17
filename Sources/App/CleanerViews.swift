@@ -1,0 +1,235 @@
+import SwiftUI
+
+@MainActor
+final class CleanerState: ObservableObject {
+    static let shared = CleanerState()
+    @Published var categories: [CleanCategory] = []
+    @Published var scanning = false
+    @Published var expanded: Set<String> = []
+    @Published var result: String?
+
+    var selectedURLs: [URL] { categories.flatMap { $0.items.filter(\.selected).map(\.url) } }
+    var selectedSize: Int64 { categories.reduce(0) { $0 + $1.selectedSize } }
+
+    func scan() {
+        scanning = true; result = nil
+        Task.detached(priority: .userInitiated) {
+            let c = Cleaner.scanJunk()
+            await MainActor.run { self.categories = c; self.scanning = false }
+        }
+    }
+
+    func toggleAll(_ cat: String, _ on: Bool) {
+        guard let i = categories.firstIndex(where: { $0.id == cat }) else { return }
+        for j in categories[i].items.indices { categories[i].items[j].selected = on }
+    }
+
+    func clean() async {
+        let urls = selectedURLs, size = selectedSize
+        let r = await Cleaner.moveToTrash(urls)
+        result = "\(r.moved)개 항목(약 \(Fmt.bytes(Double(size))))을 휴지통으로 옮겼습니다."
+            + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 사용 중이거나 권한이 없어 건너뜀.")
+            + " 휴지통을 비워야 공간이 확보됩니다."
+        scan()
+    }
+}
+
+struct CleanerPage: View {
+    @StateObject private var s = CleanerState.shared
+    @State private var confirm = false
+
+    var body: some View {
+        Card(title: "불필요한 파일") {
+            Text("캐시·로그·개발 도구 임시 파일 등 지워도 앱이 다시 만들어 쓰는 파일만 찾습니다. 선택한 항목은 휴지통으로 이동하므로 되돌릴 수 있습니다.")
+                .font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Button(s.categories.isEmpty ? "스캔" : "다시 스캔") { s.scan() }.disabled(s.scanning)
+                if s.scanning { ProgressView().controlSize(.small); Text("스캔 중…").foregroundStyle(.secondary) }
+                Spacer()
+                if !s.categories.isEmpty {
+                    Text("선택 \(Fmt.bytes(Double(s.selectedSize)))").monospacedDigit()
+                    Button("휴지통으로 이동") { confirm = true }
+                        .buttonStyle(.borderedProminent).disabled(s.selectedURLs.isEmpty || s.scanning)
+                }
+            }
+            if let r = s.result { Label(r, systemImage: "checkmark.circle").foregroundStyle(.green).font(.callout) }
+        }
+        ForEach($s.categories) { $cat in
+            Card(title: "") {
+                HStack {
+                    Image(systemName: cat.icon).frame(width: 22)
+                    VStack(alignment: .leading) {
+                        Text(cat.title).font(.headline)
+                        Text(cat.detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(Fmt.bytes(Double(cat.selectedSize)) + " / " + Fmt.bytes(Double(cat.size))).monospacedDigit().font(.callout)
+                    Toggle("", isOn: Binding(get: { cat.items.allSatisfy(\.selected) }, set: { s.toggleAll(cat.id, $0) }))
+                        .labelsHidden()
+                    Button { if s.expanded.contains(cat.id) { s.expanded.remove(cat.id) } else { s.expanded.insert(cat.id) } } label: {
+                        Image(systemName: s.expanded.contains(cat.id) ? "chevron.up" : "chevron.down")
+                    }
+                    .buttonStyle(.borderless)
+                }
+                if s.expanded.contains(cat.id) {
+                    ForEach($cat.items) { $item in ItemRow(item: $item) }
+                }
+            }
+        }
+        .confirmationDialog("선택한 \(s.selectedURLs.count)개 항목(\(Fmt.bytes(Double(s.selectedSize))))을 휴지통으로 옮길까요?",
+                            isPresented: $confirm) {
+            Button("휴지통으로 이동", role: .destructive) { Task { await s.clean() } }
+        } message: { Text("실행 중인 앱은 캐시를 다시 만들 수 있습니다. 휴지통에서 되돌릴 수 있습니다.") }
+    }
+}
+
+struct ItemRow: View {
+    @Binding var item: CleanItem
+    var body: some View {
+        HStack {
+            Toggle("", isOn: $item.selected).labelsHidden()
+            Text(item.name).lineLimit(1).truncationMode(.middle)
+            Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
+                .buttonStyle(.borderless).help(item.url.path)
+            Spacer()
+            Text(Fmt.bytes(Double(item.size))).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .font(.callout)
+    }
+}
+
+// MARK: - 앱 제거
+
+@MainActor
+final class UninstallerState: ObservableObject {
+    static let shared = UninstallerState()
+    @Published var apps: [Cleaner.AppEntry] = []
+    @Published var selected: Cleaner.AppEntry?
+    @Published var appSize: Int64 = 0
+    @Published var leftovers: [CleanItem] = []
+    @Published var orphans: [CleanItem] = []
+    @Published var loading = false
+    @Published var search = ""
+    @Published var result: String?
+
+    func loadApps() {
+        Task.detached { let a = Cleaner.installedApps(); await MainActor.run { self.apps = a } }
+    }
+
+    func select(_ a: Cleaner.AppEntry) {
+        selected = a; leftovers = []; appSize = 0; loading = true; result = nil
+        Task.detached {
+            let l = Cleaner.leftovers(for: a), size = FileSize.of(a.url)
+            await MainActor.run {
+                guard self.selected == a else { return }
+                self.leftovers = l; self.appSize = size; self.loading = false
+            }
+        }
+    }
+
+    func scanOrphans() {
+        loading = true; result = nil
+        let installed = apps
+        Task.detached {
+            let o = Cleaner.orphans(installed: installed)
+            await MainActor.run { self.orphans = o; self.loading = false }
+        }
+    }
+
+    func uninstall() async {
+        guard let a = selected else { return }
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID) { app.terminate() }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        let urls = [a.url] + leftovers.filter(\.selected).map(\.url)
+        let r = await Cleaner.moveToTrash(urls)
+        result = "\(a.name): \(r.moved)개 항목을 휴지통으로 옮겼습니다." + (r.failed.isEmpty ? "" : " \(r.failed.count)개 실패.")
+        selected = nil; leftovers = []
+        loadApps()
+    }
+
+    func removeOrphans() async {
+        let urls = orphans.filter(\.selected).map(\.url)
+        let r = await Cleaner.moveToTrash(urls)
+        result = "잔여 파일 \(r.moved)개를 휴지통으로 옮겼습니다."
+        scanOrphans()
+    }
+}
+
+struct UninstallerPage: View {
+    @StateObject private var s = UninstallerState.shared
+    @State private var confirmApp = false
+    @State private var confirmOrphans = false
+
+    var filtered: [Cleaner.AppEntry] {
+        s.search.isEmpty ? s.apps : s.apps.filter { $0.name.localizedCaseInsensitiveContains(s.search) || $0.bundleID.contains(s.search) }
+    }
+
+    var body: some View {
+        if let r = s.result { Label(r, systemImage: "checkmark.circle").foregroundStyle(.green) }
+        HStack(alignment: .top, spacing: 14) {
+            Card(title: "설치된 앱 (\(s.apps.count))") {
+                TextField("검색", text: $s.search).textFieldStyle(.roundedBorder)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(filtered) { a in
+                            Button { s.select(a) } label: {
+                                HStack {
+                                    Image(nsImage: a.icon).resizable().frame(width: 20, height: 20)
+                                    Text(a.name).lineLimit(1)
+                                    Spacer()
+                                }
+                                .padding(4)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(s.selected == a ? Color.accentColor.opacity(0.2) : .clear))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: 360)
+            }
+            .frame(width: 280)
+
+            Card(title: s.selected?.name ?? "앱을 선택하세요") {
+                if let a = s.selected {
+                    HStack {
+                        Image(nsImage: a.icon).resizable().frame(width: 40, height: 40)
+                        VStack(alignment: .leading) {
+                            Text(a.bundleID).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Text(a.url.path).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                        }
+                    }
+                    if s.loading { ProgressView().controlSize(.small) }
+                    Row(label: "앱 크기", value: Fmt.bytes(Double(s.appSize)))
+                    Row(label: "관련 파일", value: "\(s.leftovers.count)개 · \(Fmt.bytes(Double(s.leftovers.filter(\.selected).reduce(0) { $0 + $1.size })))")
+                    ForEach($s.leftovers) { $item in ItemRow(item: $item) }
+                    Button("앱과 관련 파일 삭제…") { confirmApp = true }
+                        .buttonStyle(.borderedProminent).tint(.red).disabled(s.loading)
+                } else {
+                    Text("앱을 선택하면 설정·캐시·컨테이너 등 함께 지울 관련 파일을 찾아 보여줍니다. Apple 기본 앱은 목록에서 제외됩니다.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        Card(title: "삭제된 앱의 잔여 파일") {
+            Text("이미 지운 앱이 남긴 설정·캐시입니다. 이름만으로 판별하므로 기본 선택 해제 상태이며, 확인 후 선택하세요.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("잔여 파일 찾기") { s.scanOrphans() }.disabled(s.loading || s.apps.isEmpty)
+                Spacer()
+                if !s.orphans.isEmpty {
+                    Button("선택 항목 휴지통으로…") { confirmOrphans = true }.disabled(!s.orphans.contains(where: \.selected))
+                }
+            }
+            ForEach($s.orphans) { $item in ItemRow(item: $item) }
+        }
+        .onAppear { if s.apps.isEmpty { s.loadApps() } }
+        .confirmationDialog("\(s.selected?.name ?? "")과 관련 파일 \(s.leftovers.filter(\.selected).count)개를 휴지통으로 옮길까요?",
+                            isPresented: $confirmApp) {
+            Button("삭제", role: .destructive) { Task { await s.uninstall() } }
+        } message: { Text("실행 중이면 먼저 종료합니다. 휴지통에서 되돌릴 수 있습니다.") }
+        .confirmationDialog("선택한 잔여 파일 \(s.orphans.filter(\.selected).count)개를 휴지통으로 옮길까요?", isPresented: $confirmOrphans) {
+            Button("휴지통으로 이동", role: .destructive) { Task { await s.removeOrphans() } }
+        }
+    }
+}

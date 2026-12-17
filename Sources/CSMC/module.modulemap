@@ -1,0 +1,6 @@
+module CSMC {
+    header "smc.h"
+    header "ddc.h"
+    link framework "IOKit"
+    export *
+}

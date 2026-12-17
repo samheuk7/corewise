@@ -1,0 +1,92 @@
+import SwiftUI
+
+/// 메뉴바 항목: 기능별 아이콘 + 값(대부분 %)
+struct BarItem: Hashable {
+    var symbol: String
+    var value: String
+}
+
+enum Metric {
+    static func batterySymbol(_ p: Int, charging: Bool) -> String {
+        if charging { return "battery.100percent.bolt" }
+        switch p {
+        case ..<13: return "battery.0percent"
+        case ..<38: return "battery.25percent"
+        case ..<63: return "battery.50percent"
+        case ..<88: return "battery.75percent"
+        default: return "battery.100percent"
+        }
+    }
+
+    static func fanPercent(_ fans: [FanInfo]) -> Double? {
+        fans.isEmpty ? nil : fans.map(\.percent).max()
+    }
+}
+
+struct BarLabelView: View {
+    var items: [BarItem]
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(items, id: \.self) { i in
+                HStack(spacing: 2) {
+                    Image(systemName: i.symbol).font(.system(size: 11.5, weight: .medium))
+                    Text(i.value).font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                }
+            }
+        }
+        .foregroundStyle(.black)
+        .fixedSize()
+        .padding(.vertical, 1)
+    }
+}
+
+@main
+struct CorewiseApp: App {
+    @StateObject private var model = AppModel()
+    @AppStorage("bar.cpu") var barCPU = true
+    @AppStorage("bar.mem") var barMem = true
+    @AppStorage("bar.gpu") var barGPU = false
+    @AppStorage("bar.temp") var barTemp = true
+    @AppStorage("bar.fan") var barFan = true
+    @AppStorage("bar.disk") var barDisk = true
+    @AppStorage("bar.net") var barNet = true
+    @AppStorage("bar.battery") var barBattery = false
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuView(model: model)
+        } label: {
+            Image(nsImage: labelImage)
+        }
+        .menuBarExtraStyle(.window)
+    }
+
+    var items: [BarItem] {
+        var out: [BarItem] = []
+        if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total))) }
+        if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio))) }
+        if barGPU { out.append(BarItem(symbol: "cube.transparent", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0))) }
+        if barTemp, let t = model.cpuTemp { out.append(BarItem(symbol: "thermometer.medium", value: String(format: "%.0f°", t))) }
+        if barFan, let f = Metric.fanPercent(model.fans) { out.append(BarItem(symbol: "fan", value: Fmt.pct(f))) }
+        if barDisk { out.append(BarItem(symbol: "internaldrive", value: Fmt.pct(model.disk.usedRatio))) }
+        if barNet {
+            out.append(BarItem(symbol: "arrow.down", value: Fmt.shortRate(model.network.down)))
+            out.append(BarItem(symbol: "arrow.up", value: Fmt.shortRate(model.network.up)))
+        }
+        if barBattery, model.battery.present {
+            out.append(BarItem(symbol: Metric.batterySymbol(model.battery.percent, charging: model.battery.charging),
+                               value: "\(model.battery.percent)%"))
+        }
+        if out.isEmpty { out.append(BarItem(symbol: "gauge.with.dots.needle.67percent", value: "")) }
+        return out
+    }
+
+    /// 템플릿 이미지로 렌더링 → 메뉴바 밝은/어두운 모드에 자동 대응
+    @MainActor var labelImage: NSImage {
+        let r = ImageRenderer(content: BarLabelView(items: items))
+        r.scale = NSScreen.main?.backingScaleFactor ?? 2
+        let img = r.nsImage ?? NSImage(systemSymbolName: "gauge.with.dots.needle.67percent", accessibilityDescription: "Corewise")!
+        img.isTemplate = true
+        return img
+    }
+}

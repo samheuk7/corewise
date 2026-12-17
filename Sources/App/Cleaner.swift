@@ -1,0 +1,178 @@
+import AppKit
+import Foundation
+
+/// 정리 대상 항목. 삭제는 항상 휴지통으로 이동(복구 가능).
+struct CleanItem: Identifiable, Hashable {
+    var id: URL { url }
+    var url: URL
+    var size: Int64
+    var selected: Bool
+    var name: String { url.lastPathComponent }
+}
+
+struct CleanCategory: Identifiable {
+    var id: String
+    var title: String
+    var detail: String
+    var icon: String
+    var items: [CleanItem]
+    var size: Int64 { items.reduce(0) { $0 + $1.size } }
+    var selectedSize: Int64 { items.filter(\.selected).reduce(0) { $0 + $1.size } }
+}
+
+enum FileSize {
+    static func of(_ url: URL) -> Int64 {
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isDirectoryKey, .isSymbolicLinkKey]
+        guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return 0 }
+        if v.isSymbolicLink == true { return 0 }
+        if v.isDirectory != true { return Int64(v.totalFileAllocatedSize ?? 0) }
+        var total: Int64 = 0
+        let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey],
+                                               options: [], errorHandler: { _, _ in true })
+        while let f = e?.nextObject() as? URL {
+            total += Int64((try? f.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize ?? 0)
+        }
+        return total
+    }
+}
+
+enum Cleaner {
+    static let home = FileManager.default.homeDirectoryForCurrentUser
+    static func lib(_ p: String) -> URL { home.appendingPathComponent("Library/\(p)") }
+
+    /// 지우면 안 되거나 지워도 의미 없는 캐시
+    static let protectedNames: Set<String> = [
+        "com.apple.HomeKit", "CloudKit", "com.apple.containermanagerd", "com.apple.ap.adprivacyd",
+        "FamilyCircle", "com.apple.akd", "local.corewise.app",
+    ]
+
+    static func children(_ dir: URL, minSize: Int64 = 0, selected: Bool = true, filter: (URL) -> Bool = { _ in true }) -> [CleanItem] {
+        let fm = FileManager.default
+        guard let list = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) else { return [] }
+        return list.filter { !protectedNames.contains($0.lastPathComponent) && filter($0) }
+            .map { CleanItem(url: $0, size: FileSize.of($0), selected: selected) }
+            .filter { $0.size > minSize }
+            .sorted { $0.size > $1.size }
+    }
+
+    /// 불필요한 파일 스캔 (사용자 영역만, 시스템 파일은 건드리지 않음)
+    static func scanJunk() -> [CleanCategory] {
+        let old = Date().addingTimeInterval(-30 * 86400)
+        func isOld(_ u: URL) -> Bool {
+            ((try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()) < old
+        }
+        var cats: [CleanCategory] = [
+            CleanCategory(id: "caches", title: "사용자 캐시", detail: "앱이 다시 만들어 쓰는 임시 데이터", icon: "internaldrive",
+                          items: children(lib("Caches"), minSize: 1 << 20)),
+            CleanCategory(id: "logs", title: "로그 파일", detail: "앱·시스템 진단 기록", icon: "doc.text",
+                          items: children(lib("Logs"))),
+            CleanCategory(id: "saved", title: "저장된 앱 상태", detail: "창 복원용 데이터", icon: "macwindow",
+                          items: children(lib("Saved Application State"))),
+            CleanCategory(id: "xcode", title: "개발 도구 캐시", detail: "Xcode DerivedData · 시뮬레이터 캐시 · 패키지 캐시", icon: "hammer",
+                          items: children(lib("Developer/Xcode/DerivedData"))
+                            + children(lib("Developer/Xcode/iOS DeviceSupport"), selected: false)
+                            + children(lib("Developer/CoreSimulator/Caches"))
+                            + [home.appendingPathComponent(".npm/_cacache"), home.appendingPathComponent(".gradle/caches"),
+                               home.appendingPathComponent(".cache/pip"), home.appendingPathComponent(".cocoapods/repos")]
+                                .filter { FileManager.default.fileExists(atPath: $0.path) }
+                                .map { CleanItem(url: $0, size: FileSize.of($0), selected: true) }),
+            CleanCategory(id: "mail", title: "메일 첨부 다운로드", detail: "Mail에서 열어본 첨부 파일 사본", icon: "paperclip",
+                          items: children(lib("Containers/com.apple.mail/Data/Library/Mail Downloads"))),
+            CleanCategory(id: "installers", title: "오래된 설치 파일", detail: "다운로드 폴더의 30일 지난 .dmg/.pkg/.zip (기본 해제)", icon: "shippingbox",
+                          items: children(home.appendingPathComponent("Downloads"), selected: false) {
+                              ["dmg", "pkg", "zip", "xip"].contains($0.pathExtension.lowercased()) && isOld($0)
+                          }),
+        ]
+        cats.removeAll { $0.items.isEmpty }
+        return cats
+    }
+
+    // MARK: 앱 제거
+
+    struct AppEntry: Identifiable, Hashable {
+        var id: URL { url }
+        var url: URL
+        var name: String
+        var bundleID: String
+        var size: Int64
+        var icon: NSImage { NSWorkspace.shared.icon(forFile: url.path) }
+    }
+
+    static func installedApps() -> [AppEntry] {
+        let dirs = [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]
+        var out: [AppEntry] = []
+        for d in dirs {
+            guard let list = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil) else { continue }
+            for u in list where u.pathExtension == "app" {
+                guard let b = Bundle(url: u), let id = b.bundleIdentifier, !id.hasPrefix("com.apple.") else { continue }
+                let name = (b.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+                    ?? (b.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? u.deletingPathExtension().lastPathComponent
+                out.append(AppEntry(url: u, name: name, bundleID: id, size: 0))
+            }
+        }
+        return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    static let leftoverDirs = [
+        "Application Support", "Caches", "Preferences", "Containers", "Group Containers", "Saved Application State",
+        "HTTPStorages", "WebKit", "Logs", "LaunchAgents", "Application Scripts", "Cookies",
+    ]
+
+    /// 특정 앱이 남긴 파일 (번들 ID 또는 앱 이름이 정확히 일치하는 항목만)
+    static func leftovers(for app: AppEntry) -> [CleanItem] {
+        let id = app.bundleID.lowercased()
+        let names = Set([app.name.lowercased(), app.url.deletingPathExtension().lastPathComponent.lowercased()])
+        var out: [CleanItem] = []
+        for d in leftoverDirs {
+            let dir = lib(d)
+            guard let list = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
+            for u in list {
+                let n = u.lastPathComponent.lowercased()
+                let base = (n as NSString).deletingPathExtension
+                let match = base == id || n.hasPrefix(id + ".") || n.hasSuffix("." + id) || names.contains(base)
+                if match { out.append(CleanItem(url: u, size: FileSize.of(u), selected: true)) }
+            }
+        }
+        return out.sorted { $0.size > $1.size }
+    }
+
+    /// 이미 삭제된 앱이 남긴 파일 (설치된 앱과 연결되지 않는 번들 ID 폴더). 오탐 가능성 때문에 기본 해제.
+    static func orphans(installed: [AppEntry]) -> [CleanItem] {
+        let ids = Set(installed.map { $0.bundleID.lowercased() })
+        var out: [CleanItem] = []
+        for d in ["Application Support", "Caches", "Containers", "Preferences", "Saved Application State", "HTTPStorages", "WebKit"] {
+            guard let list = try? FileManager.default.contentsOfDirectory(at: lib(d), includingPropertiesForKeys: nil) else { continue }
+            for u in list {
+                var n = u.lastPathComponent
+                for ext in [".plist", ".savedState", ".binarycookies"] where n.hasSuffix(ext) { n = String(n.dropLast(ext.count)) }
+                let lower = n.lowercased()
+                guard lower.split(separator: ".").count >= 3, !lower.hasPrefix("com.apple."), !protectedNames.contains(n),
+                      !lower.hasPrefix("group."), !lower.contains("globalpreferences") else { continue }
+                if ids.contains(where: { lower == $0 || lower.hasPrefix($0 + ".") || $0.hasPrefix(lower + ".") }) { continue }
+                if NSWorkspace.shared.urlForApplication(withBundleIdentifier: n) != nil { continue }
+                out.append(CleanItem(url: u, size: FileSize.of(u), selected: false))
+            }
+        }
+        return out.sorted { $0.size > $1.size }
+    }
+
+    /// 휴지통으로 이동. 권한이 필요한 항목은 Finder가 비밀번호를 요청.
+    static func moveToTrash(_ urls: [URL]) async -> (moved: Int, failed: [URL]) {
+        guard !urls.isEmpty else { return (0, []) }
+        var failed: [URL] = []
+        var moved = 0
+        for u in urls {
+            do { try FileManager.default.trashItem(at: u, resultingItemURL: nil); moved += 1 }
+            catch { failed.append(u) }
+        }
+        if !failed.isEmpty {
+            let retry = failed
+            let result: [URL: URL] = await withCheckedContinuation { c in
+                NSWorkspace.shared.recycle(retry) { done, _ in c.resume(returning: done) }
+            }
+            moved += result.count
+            failed = retry.filter { result[$0] == nil }
+        }
+        return (moved, failed)
+    }
+}

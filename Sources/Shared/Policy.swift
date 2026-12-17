@@ -1,0 +1,58 @@
+import Foundation
+
+/// 온도→팬 출력(0~1) 커브. Intel 기준값이며 Apple Silicon은 Machine.curveOffset만큼 높여 적용.
+struct Curve {
+    let name: String
+    let points: [(t: Double, p: Double)]
+
+    func value(_ t: Double) -> Double {
+        guard let f = points.first, let l = points.last else { return 0 }
+        if t <= f.t { return f.p }
+        if t >= l.t { return l.p }
+        for (a, b) in zip(points, points.dropFirst()) where t <= b.t {
+            return a.p + (b.p - a.p) * (t - a.t) / (b.t - a.t)
+        }
+        return l.p
+    }
+
+    static let silent = Curve(name: "조용히", points: [(60, 0), (78, 0), (86, 0.35), (92, 0.7), (97, 1)])
+    static let work = Curve(name: "작업", points: [(50, 0), (62, 0.15), (72, 0.4), (82, 0.7), (90, 1)])
+    static let performance = Curve(name: "고성능", points: [(40, 0.25), (55, 0.45), (68, 0.75), (78, 1)])
+}
+
+enum Policy {
+    static var emergencyTemp: Double { Machine.emergencyTemp }
+
+    /// nil = 시스템 자동에 맡김
+    static func demand(config: FanConfig, cpu: Double?, gpu: Double?, load: Double) -> (Double?, String) {
+        switch config.mode {
+        case .system: return (nil, "시스템")
+        case .max: return (1, "최대")
+        case .fixed: return (min(1, max(0, config.fixedPercent)), "고정")
+        default: break
+        }
+        guard let cpu else { return (nil, "센서 없음 → 시스템") }
+        if cpu >= emergencyTemp || (gpu ?? 0) >= emergencyTemp { return (1, "긴급 냉각") }
+
+        let curve: Curve
+        var floor = 0.0
+        switch config.mode {
+        case .silent: curve = .silent
+        case .work:
+            curve = .work
+            if load > 0.75 { floor = 0.45 } else if load > 0.5 { floor = 0.25 }
+        case .performance: curve = .performance
+        case .smart:
+            if config.boost { curve = .performance }
+            else if load > 0.6 { curve = .work; floor = load > 0.85 ? 0.4 : 0.2 }
+            else if load > 0.3 { curve = .work }
+            else { curve = .silent }
+        default: curve = .work
+        }
+        // GPU는 CPU보다 5°C 여유를 두고 같은 커브 적용
+        let off = Machine.curveOffset
+        let g = gpu.map { curve.value($0 - 5 - off) } ?? 0
+        let d = max(curve.value(cpu - off), g, floor)
+        return (d, curve.name + (floor > 0 ? "+부하" : "") + (config.boost && config.mode == .smart ? "(부스트)" : ""))
+    }
+}
