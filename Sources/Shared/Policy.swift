@@ -25,14 +25,15 @@ enum Policy {
 
     /// nil = 시스템 자동에 맡김
     static func demand(config: FanConfig, cpu: Double?, gpu: Double?, load: Double) -> (Double?, String) {
+        if config.mode == .system { return (nil, "시스템") }
+        // 긴급 냉각은 고정·최대 모드보다 먼저 확인 (고정 0%에서도 과열 시 최대 출력)
+        if (cpu ?? 0) >= emergencyTemp || (gpu ?? 0) >= emergencyTemp { return (1, "긴급 냉각") }
         switch config.mode {
-        case .system: return (nil, "시스템")
         case .max: return (1, "최대")
         case .fixed: return (min(1, max(0, config.fixedPercent)), "고정")
         default: break
         }
         guard let cpu else { return (nil, "센서 없음 → 시스템") }
-        if cpu >= emergencyTemp || (gpu ?? 0) >= emergencyTemp { return (1, "긴급 냉각") }
 
         let curve: Curve
         var floor = 0.0

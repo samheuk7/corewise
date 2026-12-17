@@ -23,6 +23,7 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 - `Corewise.app` — 메뉴바 팝업 + 대시보드 창. 모니터링·정리·디스플레이는 일반 권한으로 동작합니다.
 - `corewised` — root LaunchDaemon. `/Users/Shared/Corewise/config.json`을 읽어 팬·충전·터보를 제어하고,
   상태를 `/Library/Application Support/Corewise/status.json`에 기록. 종료·제거 시 팬과 충전을 시스템 기본값으로 되돌립니다.
+  설정 폴더는 root 소유에 관리자(admin) 그룹만 쓸 수 있어서, 팬·충전·터보 설정은 관리자 계정에서만 바꿀 수 있습니다.
 
 ## 자동 대응
 - 모델/칩 자동 인식 (`hw.model`, CPU 이름)
@@ -42,19 +43,39 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 
 팬 소음이 출렁이지 않도록 온도는 오를 땐 빠르게, 내릴 땐 천천히 반영하고, RPM은 초당 25%까지 올리고 4%씩 내립니다.
 
-## 빌드 / 설치
+## 설치
+
+### GitHub Releases에서 받기
+1. [Releases](https://github.com/samheuk7/corewise/releases)에서 최신 버전의 압축 파일을 내려받아 풉니다.
+2. 터미널에서 압축을 푼 폴더로 이동해 설치합니다. 팬·충전을 제어하는 데몬과 앱이 함께 설치됩니다.
+   ```bash
+   sudo ./install.sh
+   ```
+3. 처음 Corewise를 열면 "확인되지 않은 개발자" 경고가 뜰 수 있습니다. Apple 공증을 받지 않은 앱이라서 그렇습니다.
+   **시스템 설정 → 개인정보 보호 및 보안**으로 가서 아래쪽의 **그래도 열기**를 누르면 다음부터는 바로 열립니다.
+
+### 소스에서 빌드
+Xcode가 설치된 Mac에서:
 ```bash
 ./build.sh
 sudo ./install.sh
 ```
+
+### 확인 · 제거
 팬 상태 확인: `build/corewised --probe`  ·  전체 SMC 키 덤프: `build/corewised --dump`
 제거: `sudo ./uninstall.sh`
 
 > Macs Fan Control 등 다른 팬 제어 앱과 동시에 쓰면 서로 덮어씁니다. 하나만 쓰세요.
+
+## 주의 및 면책
+- 팬·충전 제어는 Apple이 공개하지 않은 SMC 키(`Ftst`, `F*Md`, `F*Tg`, `CHTE`, `CHIE` 등)를 씁니다. 기종이나 macOS 업데이트에 따라 동작이 달라지거나 멈출 수 있습니다.
+- 어떤 팬 모드에서도 CPU·GPU 온도가 긴급 기준(Intel 97°C / Apple Silicon 105°C)에 닿으면 팬을 최대로 돌립니다.
+- 이 소프트웨어는 MIT 라이선스에 따라 "있는 그대로" 제공되며 어떤 보증도 하지 않습니다. 사용으로 생긴 과열, 배터리, 하드웨어 문제나 데이터 손실에 대해 개발자는 책임지지 않으니 본인 판단으로 사용하세요.
+- Apple, Mac, macOS는 Apple Inc.의 상표이며, Corewise는 Apple과 관계없는 개인 프로젝트입니다.
 
 ## 개발자 · 후원 및 라이선스
 
 - **개발자**: 김태범 (TaeBeom Kim)
 - **문의 및 기능 요청**: [GitHub Issues](https://github.com/samheuk7/corewise/issues)
 - **후원하기**: [💖 GitHub Sponsors (samheuk7)](https://github.com/sponsors/samheuk7) · [☕ Buy Me a Coffee (sanbeom)](https://buymeacoffee.com/sanbeom) — 다양한 Mac 기종 대응과 지속적인 기능 개선에 큰 힘이 됩니다. *(앱 내 **설정 → 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.)*
-- **라이선스**: [LICENSE](LICENSE) — 개발자 사전 허가 후 사용·수정·공유 가능 (All Rights Reserved — Prior Permission Required)
+- **라이선스**: [MIT License](LICENSE) — 저작권 표시와 라이선스 문구를 남기면 누구나 자유롭게 사용·수정·배포할 수 있습니다.

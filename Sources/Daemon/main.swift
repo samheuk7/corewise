@@ -142,10 +142,28 @@ final class Controller {
         print("corewised 시작: \(Machine.summary), 팬 \(fanCount)개, 모드키 \(hasModeKey ? "F*Md" : "FS!")\(hasTestKey ? "+Ftst" : "")")
     }
 
+    /// 설정 폴더·파일이 심볼릭 링크가 아니고, 아무나 쓸 수 있는 권한(o+w)이 아닐 때만 믿음
+    static func isTrusted(_ path: String, type: FileAttributeType) -> Bool {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: path),
+              a[.type] as? FileAttributeType == type,
+              let perms = a[.posixPermissions] as? Int else { return false }
+        return perms & 0o002 == 0
+    }
+    var warnedUntrusted = false
+
     func loadConfig() {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: Paths.config.path),
               let m = attrs[.modificationDate] as? Date else { return }
         if m == configMTime { return }
+        guard Controller.isTrusted(Paths.configDir.path, type: .typeDirectory),
+              Controller.isTrusted(Paths.config.path, type: .typeRegular) else {
+            if !warnedUntrusted {
+                print("설정 무시: \(Paths.configDir.path) 권한이 안전하지 않습니다. sudo ./install.sh 를 다시 실행하세요.")
+                warnedUntrusted = true
+            }
+            return
+        }
+        warnedUntrusted = false
         configMTime = m
         // 사용자 쓰기 가능한 경로이므로 크기 제한 + 디코딩 실패 시 이전 값 유지
         guard let size = attrs[.size] as? Int, size < 4096,

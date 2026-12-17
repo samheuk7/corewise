@@ -13,10 +13,22 @@ if [ -e /Library/LaunchDaemons/local.fanpilot.daemon.plist ] || [ -d /Applicatio
   rm -rf /Applications/FanPilot.app "/Library/Application Support/FanPilot"
   echo "이전 FanPilot 설치본을 제거했습니다."
 fi
-install -d -m 777 /Users/Shared/Corewise
-if [ -f /Users/Shared/FanPilot/config.json ] && [ ! -f /Users/Shared/Corewise/config.json ]; then
-  cp /Users/Shared/FanPilot/config.json /Users/Shared/Corewise/config.json && chmod 666 /Users/Shared/Corewise/config.json
+# 설정 폴더: root 소유, admin 그룹만 쓰기 (데몬이 root로 읽으므로 아무나 쓸 수 있으면 안 됨)
+CFG_DIR=/Users/Shared/Corewise
+CFG=$CFG_DIR/config.json
+if [ -L "$CFG_DIR" ] || { [ -e "$CFG_DIR" ] && [ ! -d "$CFG_DIR" ]; }; then
+  echo "$CFG_DIR 가 폴더가 아닙니다(링크 등). 확인 후 지우고 다시 실행하세요."; exit 1
 fi
+install -d -m 775 -o root -g admin "$CFG_DIR"
+chown root:admin "$CFG_DIR" && chmod 775 "$CFG_DIR"   # 이전 버전(777)으로 만든 폴더도 권한을 좁힘
+# 링크이거나 하드 링크가 걸린 설정 파일은 믿지 않고 지움 (기본값으로 다시 만들어짐)
+if [ -L "$CFG" ] || { [ -e "$CFG" ] && { [ ! -f "$CFG" ] || [ "$(stat -f %l "$CFG")" != 1 ]; }; }; then
+  rm -rf "$CFG"
+fi
+if [ -f /Users/Shared/FanPilot/config.json ] && [ ! -L /Users/Shared/FanPilot/config.json ] && [ ! -e "$CFG" ]; then
+  cp /Users/Shared/FanPilot/config.json "$CFG"
+fi
+if [ -f "$CFG" ]; then chgrp admin "$CFG" && chmod 664 "$CFG"; fi
 install -d -m 755 /Library/PrivilegedHelperTools
 install -m 755 -o root -g wheel build/corewised /Library/PrivilegedHelperTools/corewised
 install -m 644 -o root -g wheel Resources/local.corewise.daemon.plist /Library/LaunchDaemons/local.corewise.daemon.plist
