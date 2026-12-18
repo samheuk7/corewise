@@ -29,6 +29,30 @@ if [ -f /Users/Shared/FanPilot/config.json ] && [ ! -L /Users/Shared/FanPilot/co
   cp /Users/Shared/FanPilot/config.json "$CFG"
 fi
 if [ -f "$CFG" ]; then chgrp admin "$CFG" && chmod 664 "$CFG"; fi
+# 터보 부스트 제어용 커널 확장 (Intel 전용): Turbo Boost Switcher의 kext를 복사
+# 2.12 이후 버전은 앱 밖의 /Applications/tbswitcher_resources에 kext를 둠
+KEXT_DIR="/Library/Application Support/Corewise"
+kmutil unload -b local.corewise.turbo >/dev/null 2>&1 || true   # 시험용 전용 kext 흔적 정리
+rm -rf "$KEXT_DIR/CoreWiseTurbo.kext"
+KEXT_SRC=""
+for c in "/Applications/tbswitcher_resources/DisableTurboBoost.64bits.kext" \
+         "/Applications/Turbo Boost Switcher.app/Contents/Resources/DisableTurboBoost.64bits.kext"; do
+  if [ -d "$c" ] && [ ! -L "$c" ]; then KEXT_SRC="$c"; break; fi
+done
+if [ "$(uname -m)" = x86_64 ]; then
+  if [ -n "$KEXT_SRC" ]; then
+    install -d -m 755 -o root -g wheel "$KEXT_DIR"
+    rm -rf "$KEXT_DIR/DisableTurboBoost.64bits.kext"
+    cp -R "$KEXT_SRC" "$KEXT_DIR/"
+    chown -R root:wheel "$KEXT_DIR/DisableTurboBoost.64bits.kext"
+    chmod -R go-w "$KEXT_DIR/DisableTurboBoost.64bits.kext"
+    echo "터보 제어용 커널 확장을 설치했습니다."
+  elif [ -d "$KEXT_DIR/DisableTurboBoost.64bits.kext" ]; then
+    echo "터보 제어용 커널 확장은 이미 설치돼 있습니다."
+  else
+    echo "※ 터보 제어용 kext를 찾지 못했습니다. Turbo Boost Switcher를 설치하고 한 번 실행해 터보를 꺼 본 뒤 이 스크립트를 다시 실행하세요."
+  fi
+fi
 install -d -m 755 /Library/PrivilegedHelperTools
 install -m 755 -o root -g wheel build/corewised /Library/PrivilegedHelperTools/corewised
 install -m 644 -o root -g wheel Resources/local.corewise.daemon.plist /Library/LaunchDaemons/local.corewise.daemon.plist

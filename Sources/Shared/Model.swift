@@ -46,7 +46,7 @@ struct FanConfig: Codable, Equatable {
     }
 }
 
-/// 터보 부스트 제어 (macOS 저전력 모드로 CPU 최대 클럭 제한)
+/// 터보 부스트 제어 (Intel 전용: DisableTurboBoost 커널 확장으로 CPU MSR 0x1A0의 터보 비트를 끔. 저전력 모드는 건드리지 않음)
 enum TurboMode: String, Codable, CaseIterable, Identifiable {
     case system, on, off, offOnBattery
     var id: String { rawValue }
@@ -68,7 +68,13 @@ enum TurboMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct TurboStatus: Codable { var lowPowerAC: Bool?; var lowPowerBattery: Bool? }
+struct TurboStatus: Codable {
+    /// 커널 확장을 쓸 수 있는지 (Intel + kext 설치됨)
+    var available: Bool?
+    /// true = 터보 꺼짐(제한), false = 터보 사용
+    var limited: Bool?
+    var message: String?
+}
 
 struct BatteryConfig: Codable, Equatable {
     /// 과충전 방지: 충전 상한 유지

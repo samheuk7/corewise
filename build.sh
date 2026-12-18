@@ -27,5 +27,6 @@ $TC/lipo -create $OUT/obj/Corewise-* -output $APP/Contents/MacOS/Corewise
 cp Resources/Info.plist $APP/Contents/Info.plist
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 codesign --force --sign - $APP >/dev/null 2>&1 || true
+
 codesign --force --sign - $OUT/corewised >/dev/null 2>&1 || true
 echo "빌드 완료 (Universal: arm64 + x86_64): $APP, $OUT/corewised"

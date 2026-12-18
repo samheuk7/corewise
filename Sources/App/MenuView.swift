@@ -39,12 +39,14 @@ struct MenuView: View {
             }
 
             Divider()
-            HStack(spacing: 4) {
-                Label("터보", systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
-                ForEach(TurboMode.allCases) { t in
-                    Button { model.config.turbo = t } label: { Text(t.shortTitle).lineLimit(1).fixedSize().frame(maxWidth: .infinity) }
-                        .buttonStyle(.bordered).controlSize(.small)
-                        .tint(model.config.turbo == t ? .orange : nil)
+            if model.daemon?.turbo?.available != false {
+                HStack(spacing: 4) {
+                    Label("터보", systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                    ForEach(TurboMode.allCases) { t in
+                        Button { model.config.turbo = t } label: { Text(t.shortTitle).lineLimit(1).fixedSize().frame(maxWidth: .infinity) }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .tint(model.config.turbo == t ? .orange : nil)
+                    }
                 }
             }
             HStack(spacing: 4) {
@@ -83,9 +85,17 @@ struct MenuView: View {
         var fan = "팬: \(d.effectiveCurve)"
         if let demand = d.demand { fan += " \(Int(demand * 100))%" }
         parts.append(fan)
-        if let t = d.turbo {
-            let limited: Bool? = model.battery.pluggedIn ? t.lowPowerAC : t.lowPowerBattery
-            parts.append("터보: " + (limited == true ? "제한" : "사용"))
+        if let t = d.turbo, t.available == true, let limited = t.limited {
+            let want: Bool? = {
+                switch model.config.turbo {
+                case .system: return nil
+                case .on: return false
+                case .off: return true
+                case .offOnBattery: return !model.battery.pluggedIn
+                }
+            }()
+            let pending = t.message == nil && want != nil && want != limited
+            parts.append("터보: " + (pending ? "전환 중…" : (limited ? "꺼짐" : "사용")))
         }
         if let b = d.battery { parts.append("배터리: " + b.reason) }
         return parts.joined(separator: " · ")

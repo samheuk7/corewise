@@ -34,6 +34,58 @@ if args.contains("--dump") {
 
 guard getuid() == 0 else { print("corewised는 root로 실행해야 합니다 (sudo 또는 LaunchDaemon)."); exit(1) }
 
+/// Turbo Boost Switcher의 DisableTurboBoost.64bits.kext (MSR 0x1A0 터보 비활성 비트 설정).
+/// 올리면 터보 꺼짐, 내리면 터보 켜짐. Apple의 서명 예외 목록에 있어 서명 없이도 로드됨.
+/// (직접 만든 Sources/Kext/CoreWiseTurbo.c는 Apple kext 서명이 있어야 로드되므로 현재 빌드하지 않음)
+enum TurboKext {
+    static let bundleID = "com.rugarciap.DisableTurboBoost"
+    static let installedPath = Paths.statusDir.appendingPathComponent("DisableTurboBoost.64bits.kext").path
+    static var supported: Bool {
+        #if arch(x86_64)
+        return true
+        #else
+        return false
+        #endif
+    }
+    static var path: String? {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: installedPath, isDirectory: &isDir) && isDir.boolValue ? installedPath : nil
+    }
+    static func exists(_ p: String) -> Bool { FileManager.default.isExecutableFile(atPath: p) }
+
+    /// stdout과 stderr를 따로 받음 (kextstat/kextunload 래퍼가 stderr에 "Executing: kmutil ... <번들ID>"를 찍기 때문)
+    @discardableResult
+    static func run(_ exe: String, _ args: [String]) -> (Int32, String, String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        let outPipe = Pipe(), errPipe = Pipe()
+        p.standardOutput = outPipe
+        p.standardError = errPipe
+        do { try p.run() } catch { return (-1, "", "\(error)") }
+        let out = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let err = errPipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: out, as: UTF8.self), String(decoding: err, as: UTF8.self))
+    }
+
+    /// 실제로 로드된 kext 목록 줄에 번들 ID가 있는지만 봄 ("Executing:" 안내 줄은 제외)
+    static func isLoaded() -> Bool {
+        let r = exists("/usr/bin/kmutil")
+            ? run("/usr/bin/kmutil", ["showloaded", "--list-only", "--bundle-identifier", bundleID])
+            : run("/usr/sbin/kextstat", ["-l", "-b", bundleID])
+        return r.1.split(separator: "\n").contains { $0.contains(bundleID) && !$0.contains("Executing") && !$0.contains("kmutil") }
+    }
+    static func load(_ path: String) -> (Bool, String) {
+        let r = exists("/usr/bin/kmutil") ? run("/usr/bin/kmutil", ["load", "-p", path]) : run("/usr/bin/kextutil", [path])
+        return (r.0 == 0, r.1 + r.2)
+    }
+    static func unload() -> (Bool, String) {
+        let r = exists("/usr/bin/kmutil") ? run("/usr/bin/kmutil", ["unload", "-b", bundleID]) : run("/sbin/kextunload", ["-b", bundleID])
+        return (r.0 == 0, r.1 + r.2)
+    }
+}
+
 final class Controller {
     let fanCount = Fans.count()
     let hasModeKey: Bool
@@ -69,32 +121,65 @@ final class Controller {
         return String(decoding: out, as: UTF8.self)
     }
 
-    /// 터보 부스트: macOS 저전력 모드가 켜지면 CPU 터보 클럭이 제한됨 (5초마다 상태 확인)
+    var turboRetryAfter = Date.distantPast
+    var turboFailMessage: String?
+    var turboBusy = false
+    let turboQueue = DispatchQueue(label: "corewise.turbo")
+
+    /// 터보 부스트: 커널 확장을 올리면 터보 꺼짐, 내리면 터보 켜짐. 저전력 모드는 절대 변경하지 않음.
+    /// kmutil은 몇 초 걸리므로 팬 제어 루프(메인 큐)를 막지 않도록 별도 큐에서 실행.
     func turboStep() {
+        guard !turboBusy else { return }
+        guard TurboKext.supported else {
+            turboStatus = TurboStatus(available: false, limited: nil, message: "Apple 실리콘은 터보 부스트 제어를 지원하지 않습니다")
+            return
+        }
+        guard let path = TurboKext.path else {
+            turboStatus = TurboStatus(available: false, limited: nil,
+                                      message: "커널 확장이 없습니다. Turbo Boost Switcher를 설치한 뒤 sudo ./install.sh를 다시 실행하세요")
+            return
+        }
         let mode = config.turbo
-        if mode != appliedTurbo, mode != .system {
-            switch mode {
-            case .on: _ = Controller.pmset(["-a", "lowpowermode", "0"])
-            case .off: _ = Controller.pmset(["-a", "lowpowermode", "1"])
-            case .offOnBattery:
-                _ = Controller.pmset(["-b", "lowpowermode", "1"])
-                _ = Controller.pmset(["-c", "lowpowermode", "0"])
-            case .system: break
-            }
-            print("터보 모드: \(mode.rawValue)")
-        }
+        if mode != appliedTurbo { turboRetryAfter = .distantPast; turboFailMessage = nil }
         appliedTurbo = mode
-        // pmset -g custom: "Battery Power:" / "AC Power:" 섹션별 lowpowermode 값
-        var section = ""
-        var st = TurboStatus()
-        for line in Controller.pmset(["-g", "custom"]).split(separator: "\n") {
-            if line.hasSuffix(":") { section = String(line); continue }
-            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard parts.count == 2, parts[0] == "lowpowermode" else { continue }
-            if section.hasPrefix("AC") { st.lowPowerAC = parts[1] == "1" }
-            else if section.hasPrefix("Battery") { st.lowPowerBattery = parts[1] == "1" }
+        let want: Bool?   // true = 터보 끄기(kext 로드)
+        switch mode {
+        case .system: want = nil
+        case .on: want = false
+        case .off: want = true
+        case .offOnBattery: want = !BatteryInfo.read().pluggedIn
         }
-        turboStatus = st
+        let retryOK = Date() >= turboRetryAfter
+        turboBusy = true
+        turboQueue.async {
+            var loaded = TurboKext.isLoaded()
+            var failed: String?
+            var success = false
+            if let want, want != loaded, retryOK {
+                let (ok, out) = want ? TurboKext.load(path) : TurboKext.unload()
+                loaded = TurboKext.isLoaded()
+                if loaded == want {
+                    success = true
+                    print("터보 \(want ? "끔" : "켬")")
+                } else {
+                    failed = want
+                        ? "커널 확장을 올리지 못했습니다. 시스템 설정 > 개인정보 보호 및 보안의 허용 요청을 확인하세요 (로그: /Library/Logs/corewised.log)"
+                        : "커널 확장을 내리지 못했습니다 (로그: /Library/Logs/corewised.log)"
+                    print("터보 전환 실패(ok=\(ok)): \(out.trimmingCharacters(in: .whitespacesAndNewlines).suffix(400))")
+                }
+            }
+            DispatchQueue.main.async {
+                self.turboBusy = false
+                if success { self.turboFailMessage = nil }
+                if let failed {
+                    self.turboRetryAfter = Date().addingTimeInterval(60)
+                    self.turboFailMessage = failed
+                }
+                self.turboStatus = TurboStatus(available: true, limited: loaded, message: self.turboFailMessage)
+                // 처리하는 동안 설정이 또 바뀌었으면 바로 다시 적용
+                if self.config.turbo != self.appliedTurbo { self.turboStep() }
+            }
+        }
     }
 
     /// 과충전 방지 + 최적화 충전 (5초마다)
@@ -196,7 +281,8 @@ final class Controller {
         tick += 1
         loadConfig()
         if tick % 5 == 1 { batteryStep() }
-        if tick % 5 == 3 { turboStep() }
+        // 터보: 설정이 바뀌면 즉시, 아니면 5초마다 상태 확인(배터리/전원 전환 반영)
+        if tick % 5 == 3 || config.turbo != appliedTurbo { turboStep() }
         let sensors = Sensors.readAll()
         let cpu = Sensors.cpuTemp(sensors)
         let gpu = Sensors.gpuTemp(sensors)
