@@ -378,7 +378,7 @@ struct SettingsPage: View {
         }
         Card(title: "메뉴바 표시 항목") {
             Toggle(isOn: $barCPU) { Label("CPU 사용률 %", systemImage: "cpu") }
-            Toggle(isOn: $barMem) { Label("메모리 사용률 %", systemImage: "memorychip") }
+            Toggle(isOn: $barMem) { Label("RAM 사용률 %", systemImage: "memorychip") }
             Toggle(isOn: $barGPU) { Label("GPU 사용률 %", systemImage: "cube.transparent") }
             Toggle(isOn: $barFan) { Label("팬 속도 % (최대 대비)", systemImage: "fan") }
             Toggle(isOn: $barDisk) { Label("저장소 사용률 %", systemImage: "internaldrive") }

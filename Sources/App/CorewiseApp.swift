@@ -6,6 +6,8 @@ struct BarItem: Hashable {
     var value: String
     /// 가장 긴 값 기준 고정 폭 → 숫자가 바뀌어도 메뉴바가 흔들리지 않음
     var widest: String = "100%"
+    /// 아이콘 대신 쓰는 짧은 글자 라벨 (CPU / RAM / GPU)
+    var text: String? = nil
 }
 
 enum Metric {
@@ -31,7 +33,11 @@ struct BarLabelView: View {
         HStack(spacing: 7) {
             ForEach(items, id: \.self) { i in
                 HStack(spacing: 2) {
-                    Image(systemName: i.symbol).font(.system(size: 11.5, weight: .medium))
+                    if let t = i.text {
+                        Text(t).font(.system(size: 9, weight: .bold)).baselineOffset(0.5)
+                    } else {
+                        Image(systemName: i.symbol).font(.system(size: 11.5, weight: .medium))
+                    }
                     ZStack(alignment: .trailing) {
                         Text(i.widest).hidden()
                         Text(i.value)
@@ -69,9 +75,9 @@ struct CorewiseApp: App {
 
     var items: [BarItem] {
         var out: [BarItem] = []
-        if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total))) }
-        if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio))) }
-        if barGPU { out.append(BarItem(symbol: "cube.transparent", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0))) }
+        if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total), text: "CPU")) }
+        if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio), text: "RAM")) }
+        if barGPU { out.append(BarItem(symbol: "cube.transparent", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), text: "GPU")) }
         if barTemp, let t = model.cpuTemp { out.append(BarItem(symbol: "thermometer.medium", value: String(format: "%.0f°", t), widest: "100°")) }
         if barFan, let f = Metric.fanPercent(model.fans) { out.append(BarItem(symbol: "fan", value: Fmt.pct(f))) }
         if barDisk { out.append(BarItem(symbol: "internaldrive", value: Fmt.pct(model.disk.usedRatio))) }

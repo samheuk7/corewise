@@ -74,20 +74,51 @@ struct TurboCard: View {
 
 struct HiderCard: View {
     @ObservedObject var hider = MenuBarHider.shared
+    @State private var spacing = MenuBarHider.Spacing(rawValue: UserDefaults.standard.string(forKey: "hider.spacing") ?? "") ?? .standard
+    @State private var spacingNote = false
 
     var body: some View {
-        Card(title: "메뉴바 아이콘 숨기기") {
-            Toggle("숨기기 사용", isOn: $hider.enabled)
-            Toggle("마우스를 | 막대에 올리면 펼치고, 벗어나면 다시 숨기기", isOn: $hider.hoverReveal)
-                .disabled(!hider.enabled)
-            Text("켜면 메뉴바에 | 막대와 구분선이 생깁니다. ⌘ 키를 누른 채 숨길 아이콘을 구분선 왼쪽으로 끌어 놓으세요. | 막대에 마우스를 올리거나 클릭하면 펼쳐지고(‖), 벗어나면 다시 숨겨집니다.")
+        Card(title: "메뉴바 아이콘 관리") {
+            Toggle("메뉴바 아이콘 숨기기 사용", isOn: $hider.enabled)
+            Text("켜면 Corewise 왼쪽에 | 막대가 생깁니다. 펼친 상태에서 ⌘ 키를 누른 채 아이콘을 끌어 구역을 정하세요.")
                 .font(.caption).foregroundStyle(.secondary)
-            Picker("펼친 뒤 자동으로 접기", selection: $hider.autoCollapse) {
-                Text("안 함").tag(0.0)
-                Text("5초").tag(5.0)
-                Text("10초").tag(10.0)
-                Text("30초").tag(30.0)
-                Text("1분").tag(60.0)
+            VStack(alignment: .leading, spacing: 4) {
+                Label("| 막대 오른쪽: 항상 보임", systemImage: "eye")
+                Label("실선 왼쪽: 숨김 — 펼치면 보임", systemImage: "eye.slash")
+                if hider.alwaysHiddenEnabled { Label("점선 왼쪽: 항상 숨김 — ⌥클릭(또는 우클릭)할 때만 보임", systemImage: "lock") }
+            }
+            .font(.caption)
+
+            Group {
+                Toggle("항상 숨김 구역 사용", isOn: $hider.alwaysHiddenEnabled)
+                Divider()
+                Text("펼치는 방법").font(.subheadline.weight(.semibold))
+                Toggle("| 막대나 아이콘 옆 빈 공간에 마우스 올리기", isOn: $hider.showOnHover)
+                Toggle("아이콘 옆 빈 공간 클릭", isOn: $hider.showOnClick)
+                Toggle("메뉴바 위에서 스크롤 (위로 펼치기, 아래로 숨기기)", isOn: $hider.showOnScroll)
+                Toggle("단축키 ⌃⌥⌘H", isOn: $hider.hotkeyEnabled)
+                Divider()
+                Picker("다시 숨기기", selection: $hider.rehide) {
+                    ForEach(MenuBarHider.Rehide.allCases) { Text($0.title).tag($0) }
+                }
+                if hider.rehide == .timed {
+                    Picker("시간", selection: $hider.autoCollapse) {
+                        Text("5초").tag(5.0); Text("10초").tag(10.0); Text("30초").tag(30.0); Text("1분").tag(60.0)
+                    }
+                }
+                Text("'마우스가 벗어나면'은 마우스를 올려 펼쳤을 때만 적용되고, 클릭·단축키·스크롤로 펼치면 다시 누를 때까지 유지됩니다. 메뉴가 열려 있는 동안에는 숨기지 않습니다.").font(.caption).foregroundStyle(.secondary)
+                Divider()
+                HStack {
+                    Picker("아이콘 간격", selection: $spacing) {
+                        ForEach(MenuBarHider.Spacing.allCases) { Text($0.title).tag($0) }
+                    }
+                    .frame(maxWidth: 260)
+                    Button("적용") { MenuBarHider.applySpacing(spacing); spacingNote = true }
+                }
+                if spacingNote {
+                    Text("간격은 macOS 전체 설정이라 로그아웃 후 다시 로그인하면 모든 앱에 적용됩니다.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
             }
             .disabled(!hider.enabled)
         }

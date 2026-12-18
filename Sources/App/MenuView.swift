@@ -21,7 +21,7 @@ struct MenuView: View {
             LazyVGrid(columns: cols, spacing: 6) {
                 Tile(icon: "cpu", title: "CPU", value: Fmt.pct(model.cpu.total),
                      sub: model.cpuTemp.map { String(format: "%.0f°C", $0) } ?? "온도 --", history: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total))
-                Tile(icon: "memorychip", title: "메모리", value: Fmt.pct(model.memory.usedRatio), sub: Fmt.bytes(model.memory.used),
+                Tile(icon: "memorychip", title: "RAM", value: Fmt.pct(model.memory.usedRatio), sub: Fmt.bytes(model.memory.used),
                      history: model.memHistory.values, maxValue: 1, color: model.memory.pressure >= 2 ? .orange : .purple)
                 Tile(icon: "cube.transparent", title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0),
                      sub: model.gpuTemp.map { String(format: "%.0f°C", $0) }, history: model.gpuHistory.values, maxValue: 1, color: .teal)

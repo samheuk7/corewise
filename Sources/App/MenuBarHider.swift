@@ -1,164 +1,413 @@
 import AppKit
+import Carbon.HIToolbox
 
-/// 메뉴바 아이콘 숨기기. 구분선(|) 왼쪽에 둔 아이콘들을 접어서 화면 밖으로 밀어냄.
-/// 사용법: ⌘ 키를 누른 채 숨길 아이콘을 구분선 왼쪽으로 드래그.
+/// 메뉴바 아이콘 관리 (Ice 앱의 기능 구성을 참고해 새로 작성).
+///
+/// 메뉴바 배치 (오른쪽 → 왼쪽):
+///   [Corewise] [|  토글] [보이는 항목…] … 구분선 A … [숨김 구역] … 구분선 B … [항상 숨김 구역]
+/// 실제로는 토글 바로 왼쪽에 구분선 A, 그 왼쪽에 구분선 B를 둔다.
+/// 구분선의 길이를 아주 길게 만들면 그 왼쪽 항목들이 화면 밖으로 밀려나 보이지 않는다.
+/// - 숨김: A를 길게 → A 왼쪽(숨김 + 항상 숨김) 모두 감춤
+/// - 펼침: A는 보통, B를 길게 → 숨김 구역만 보이고 항상 숨김은 감춤
+/// - 모두 펼침(⌥ 클릭): A·B 모두 보통
 @MainActor
 final class MenuBarHider: NSObject, ObservableObject {
     static let shared = MenuBarHider()
+
+    enum State { case hidden, shown, showAll }
+    enum Rehide: String, CaseIterable, Identifiable {
+        case smart, timed, focus, never
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .smart: return "메뉴바에서 마우스가 벗어나면"
+            case .timed: return "일정 시간 뒤"
+            case .focus: return "다른 앱으로 전환하면"
+            case .never: return "자동으로 숨기지 않음"
+            }
+        }
+    }
+
     private var toggle: NSStatusItem?
-    private var separator: NSStatusItem?
-    private var collapseTimer: Timer?
-    @Published private(set) var collapsed = false
+    private var sepHidden: NSStatusItem?
+    private var sepAlways: NSStatusItem?
+    @Published private(set) var state: State = .shown
+    var collapsed: Bool { state == .hidden }
 
-    @Published var enabled: Bool = UserDefaults.standard.bool(forKey: "hider.enabled") {
-        didSet { UserDefaults.standard.set(enabled, forKey: "hider.enabled"); enabled ? install() : uninstall() }
+    // MARK: 설정
+    private static let d = UserDefaults.standard
+    @Published var enabled = d.bool(forKey: "hider.enabled") {
+        didSet { Self.d.set(enabled, forKey: "hider.enabled"); enabled ? install() : uninstall() }
     }
-    /// 펼친 뒤 자동으로 다시 접기까지 초 (0 = 안 접음)
-    @Published var autoCollapse: Double = UserDefaults.standard.object(forKey: "hider.autoCollapse") as? Double ?? 10 {
-        didSet { UserDefaults.standard.set(autoCollapse, forKey: "hider.autoCollapse") }
+    @Published var alwaysHiddenEnabled = d.object(forKey: "hider.always") as? Bool ?? true {
+        didSet { Self.d.set(alwaysHiddenEnabled, forKey: "hider.always"); if enabled { reinstall() } }
+    }
+    @Published var showOnHover = d.object(forKey: "hider.hoverReveal") as? Bool ?? true {
+        didSet { Self.d.set(showOnHover, forKey: "hider.hoverReveal") }
+    }
+    @Published var showOnClick = d.object(forKey: "hider.clickReveal") as? Bool ?? true {
+        didSet { Self.d.set(showOnClick, forKey: "hider.clickReveal") }
+    }
+    @Published var showOnScroll = d.object(forKey: "hider.scrollReveal") as? Bool ?? true {
+        didSet { Self.d.set(showOnScroll, forKey: "hider.scrollReveal") }
+    }
+    @Published var hotkeyEnabled = d.object(forKey: "hider.hotkey") as? Bool ?? true {
+        didSet { Self.d.set(hotkeyEnabled, forKey: "hider.hotkey"); registerHotkey() }
+    }
+    @Published var rehide = Rehide(rawValue: d.string(forKey: "hider.rehide") ?? "") ?? .smart {
+        didSet { Self.d.set(rehide.rawValue, forKey: "hider.rehide") }
+    }
+    @Published var autoCollapse: Double = d.object(forKey: "hider.autoCollapse") as? Double ?? 10 {
+        didSet { Self.d.set(autoCollapse, forKey: "hider.autoCollapse") }
     }
 
-    /// 마우스를 메뉴바(토글 근처)에 올리면 펼치고, 벗어나면 다시 접기
-    @Published var hoverReveal: Bool = UserDefaults.standard.object(forKey: "hider.hoverReveal") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(hoverReveal, forKey: "hider.hoverReveal") }
-    }
-    private var hoverTimer: Timer?
-    private var reorderTried = false
-    private var revealedByHover = false
+    // MARK: 내부 상태
+    private var pollTimer: Timer?
+    private var rehideTimer: Timer?
+    private var monitors: [Any] = []
+    private var appObserver: NSObjectProtocol?
+    private var hotkeyRef: EventHotKeyRef?
+    private var hotkeyHandler: EventHandlerRef?
     private var outsideSince: Date?
+    private var hoverArmed = true          // 호버로 펼친 뒤 한 번 벗어나야 다시 호버 동작
+    private var reorderTried = false
+    private var hoverSince: Date?
+    private var revealedByHover = false
+    private var scrollAccum: CGFloat = 0
+    private var scrollAt = Date.distantPast
 
     func start() { if enabled { install() } }
 
-    /// 선명한 세로 막대(|) 템플릿 이미지. 펼쳤을 때는 막대 두 개(‖)로 구분.
-    static func barImage(expanded: Bool) -> NSImage {
-        let size = NSSize(width: expanded ? 9 : 6, height: 16)
-        let img = NSImage(size: size, flipped: false) { r in
+    // MARK: 설치 / 제거
+
+    static let toggleKey = "NSStatusItem Preferred Position CorewiseHiderToggle"
+    static let sepHiddenKey = "NSStatusItem Preferred Position CorewiseHiderSeparator"
+    static let sepAlwaysKey = "NSStatusItem Preferred Position CorewiseHiderAlways"
+
+    /// 새로 만든 상태 항목은 메뉴바 맨 왼쪽(앱 메뉴 뒤)에 생겨 가려지므로,
+    /// Corewise 항목 바로 왼쪽부터 토글 → 구분선 A → 구분선 B 순서로 위치를 지정한다.
+    /// (위치 값 = 화면 오른쪽 끝에서의 거리, 클수록 왼쪽)
+    /// 점선(항상 숨김 구분선)은 메뉴바 아이콘들의 맨 왼쪽 → 처음엔 항상 숨김 구역이 비어 있음
+    static let farLeft: Double = 5000
+
+    private static func fixSavedOrder(force: Bool) {
+        if !d.bool(forKey: "hider.alwaysFarLeft") {
+            d.set(farLeft, forKey: sepAlwaysKey)
+            d.set(true, forKey: "hider.alwaysFarLeft")
+        }
+        let t = d.object(forKey: toggleKey) as? Double
+        let a = d.object(forKey: sepHiddenKey) as? Double
+        let b = d.object(forKey: sepAlwaysKey) as? Double
+        if !force, let t, let a, t < a, b.map({ a < $0 }) ?? true { return }
+        let base = d.object(forKey: "NSStatusItem Preferred Position Item-0") as? Double ?? 200
+        d.set(base + 1, forKey: toggleKey)
+        d.set(base + 2, forKey: sepHiddenKey)
+        d.set(farLeft, forKey: sepAlwaysKey)
+    }
+
+    private func makeItem(_ name: String) -> NSStatusItem {
+        let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        i.autosaveName = name
+        return i
+    }
+
+    private func install() {
+        guard toggle == nil else { return }
+        Self.fixSavedOrder(force: false)
+        let t = makeItem("CorewiseHiderToggle")
+        t.button?.target = self
+        t.button?.action = #selector(toggleClicked)
+        t.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        t.button?.toolTip = "클릭: 숨긴 아이콘 펼치기/숨기기 · ⌥클릭: 항상 숨김까지 모두 보기"
+        toggle = t
+        sepHidden = makeItem("CorewiseHiderSeparator")
+        sepHidden?.button?.toolTip = "⌘+드래그로 이 선 왼쪽에 둔 아이콘이 숨겨집니다"
+        if alwaysHiddenEnabled {
+            sepAlways = makeItem("CorewiseHiderAlways")
+            sepAlways?.button?.toolTip = "이 선 왼쪽 아이콘은 ⌥클릭할 때만 보입니다"
+        }
+        startWatching()
+        registerHotkey()
+        apply(.hidden, "install")
+    }
+
+    private func uninstall() {
+        stopWatching()
+        unregisterHotkey()
+        apply(.showAll, "uninstall")
+        [toggle, sepHidden, sepAlways].compactMap { $0 }.forEach(NSStatusBar.system.removeStatusItem)
+        toggle = nil; sepHidden = nil; sepAlways = nil
+    }
+
+    private func reinstall() { uninstall(); install() }
+
+    // MARK: 상태 전환
+
+    private var orderIsValid: Bool {
+        guard let tw = toggle?.button?.window, let aw = sepHidden?.button?.window else { return true }
+        // 막 만들어져 아직 메뉴바에 배치되지 않은 상태(모두 같은 위치)는 판단하지 않음
+        if tw.frame.minX == aw.frame.minX { return true }
+        var ok = tw.frame.minX > aw.frame.minX
+        if let bw = sepAlways?.button?.window { ok = ok && aw.frame.minX > bw.frame.minX }
+        return ok
+    }
+
+    /// 진단 로그: ~/Library/Logs/Corewise/hider.log
+    static func log(_ msg: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Corewise")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("hider.log")
+        let m = NSEvent.mouseLocation
+        let line = "\(ISO8601DateFormatter().string(from: Date())) mouse=(\(Int(m.x)),\(Int(m.y))) \(msg)\n"
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+        else { try? Data(line.utf8).write(to: url) }
+    }
+
+    func apply(_ s: State, _ why: String = "") {
+        if s != .hidden { revealedByHover = (why == "hover") } else { revealedByHover = false }
+        let fr = { (i: NSStatusItem?) in i?.button?.window.map { "\(Int($0.frame.minX))..\(Int($0.frame.maxX))" } ?? "-" }
+        MenuBarHider.log("apply \(s) from \(state) why=\(why) toggle=\(fr(toggle)) sepA=\(fr(sepHidden)) sepB=\(fr(sepAlways)) valid=\(orderIsValid)")
+        if s != .showAll, toggle != nil, !orderIsValid {
+            // ⌘+드래그 등으로 순서가 뒤집히면 한 번 재배치. 그래도 안 되면 토글이 사라지지 않도록 펼친 채 둠.
+            if !reorderTried {
+                MenuBarHider.log("order invalid → reinstall")
+                reorderTried = true
+                Self.fixSavedOrder(force: true)
+                reinstall()
+                return
+            }
+            setLengths(.showAll)
+            return
+        }
+        setLengths(s)
+        rehideTimer?.invalidate()
+        if s != .hidden, rehide == .timed, autoCollapse > 0, toggle != nil {
+            rehideTimer = Timer.scheduledTimer(withTimeInterval: autoCollapse, repeats: false) { _ in
+                Task { @MainActor in MenuBarHider.shared.apply(.hidden, "timer") }
+            }
+        }
+    }
+
+    private func setLengths(_ s: State) {
+        state = s
+        let far: CGFloat = 10_000
+        sepHidden?.length = s == .hidden ? far : NSStatusItem.variableLength
+        sepAlways?.length = s == .shown ? far : NSStatusItem.variableLength
+        // 펼친 상태에서만 구분선을 보여 ⌘+드래그로 정리할 수 있게 함
+        sepHidden?.button?.image = s == .hidden ? nil : Self.lineImage(alpha: 0.55)
+        sepAlways?.button?.image = s == .showAll ? Self.lineImage(alpha: 0.35, dashed: true) : nil
+        toggle?.button?.image = Self.barImage(state: s)
+    }
+
+    @objc private func toggleClicked() {
+        let e = NSApp.currentEvent
+        hoverArmed = false
+        if e?.modifierFlags.contains(.option) == true || e?.type == .rightMouseUp {
+            apply(state == .showAll ? .hidden : .showAll, "toggle-option")
+        } else {
+            apply(state == .hidden ? .shown : .hidden, "toggle-click")
+        }
+    }
+
+    func toggleFromHotkey() { hoverArmed = false; apply(state == .hidden ? .shown : .hidden, "hotkey") }
+
+    // MARK: 마우스 감시 (손쉬운 사용 권한 불필요)
+
+    private func startWatching() {
+        pollTimer?.invalidate()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { _ in
+            Task { @MainActor in MenuBarHider.shared.tick() }
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown], handler: { _ in
+            Task { @MainActor in MenuBarHider.shared.globalClick() }
+        }) { monitors.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel], handler: { e in
+            let dy = e.scrollingDeltaY
+            Task { @MainActor in MenuBarHider.shared.globalScroll(dy) }
+        }) { monitors.append(m) }
+        appObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in
+                let h = MenuBarHider.shared
+                if h.rehide == .focus, h.state != .hidden, !h.menuOpen() { h.apply(.hidden, "focus") }
+            }
+        }
+    }
+
+    private func stopWatching() {
+        pollTimer?.invalidate(); pollTimer = nil
+        rehideTimer?.invalidate(); rehideTimer = nil
+        monitors.forEach(NSEvent.removeMonitor); monitors = []
+        if let o = appObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); appObserver = nil }
+    }
+
+    private struct Geometry { var screen: NSScreen; var barMinY: CGFloat; var toggle: NSRect; var hiddenEdge: CGFloat }
+
+    /// 현재 메뉴바 영역과, 보이는 상태 항목들의 왼쪽 끝(= 구분선 A의 오른쪽 끝)
+    private func geometry() -> Geometry? {
+        guard let tw = toggle?.button?.window, let screen = tw.screen ?? NSScreen.main else { return nil }
+        let barHeight = max(NSStatusBar.system.thickness, screen.frame.maxY - screen.visibleFrame.maxY)
+        let edge = sepHidden?.button?.window?.frame.maxX ?? tw.frame.minX
+        return Geometry(screen: screen, barMinY: screen.frame.maxY - barHeight - 1, toggle: tw.frame, hiddenEdge: edge)
+    }
+
+    private func inMenuBar(_ p: NSPoint, _ g: Geometry) -> Bool { g.screen.frame.contains(p) && p.y >= g.barMinY }
+
+    /// 호버 영역: | 토글 위, 또는 보이는 상태 아이콘 바로 왼쪽의 빈 공간(최대 120pt)
+    private func inHoverZone(_ p: NSPoint, _ g: Geometry) -> Bool {
+        guard inMenuBar(p, g) else { return false }
+        if p.x >= g.toggle.minX - 4 && p.x <= g.toggle.maxX + 4 { return true }
+        return p.x <= g.hiddenEdge && p.x >= g.hiddenEdge - 120
+    }
+
+    private func tick() {
+        guard let g = geometry() else { return }
+        let p = NSEvent.mouseLocation
+        let inBar = inMenuBar(p, g)
+        if state == .hidden {
+            if showOnHover, hoverArmed, inHoverZone(p, g) {
+                if hoverSince == nil { hoverSince = Date() }
+                if let t = hoverSince, Date().timeIntervalSince(t) >= 0.25 { hoverSince = nil; apply(.shown, "hover") }
+            } else { hoverSince = nil }
+            if !inBar { hoverArmed = true }
+            outsideSince = nil
+            return
+        }
+        // 클릭·단축키·스크롤로 펼쳤으면 다시 누를 때까지 유지 (설정한 시간/앱 전환 규칙은 별도 적용)
+        guard rehide == .smart, revealedByHover else { return }
+        let nearBar = g.screen.frame.contains(p) && p.y >= g.barMinY - 8
+        if nearBar || menuOpen() { outsideSince = nil; return }
+        if outsideSince == nil { outsideSince = Date() }
+        if let t = outsideSince, Date().timeIntervalSince(t) > 1.5 {
+            outsideSince = nil
+            hoverArmed = true
+            apply(.hidden, "smart-left-bar")
+        }
+    }
+
+    /// 메뉴바의 빈 공간(보이는 아이콘 왼쪽) 클릭 → 펼치기/숨기기
+    private func globalClick() {
+        guard showOnClick, let g = geometry() else { return }
+        let p = NSEvent.mouseLocation
+        guard state == .hidden, inMenuBar(p, g), p.x <= g.hiddenEdge, p.x >= g.hiddenEdge - 120 else { return }
+        hoverArmed = false
+        apply(.shown, "empty-click")
+    }
+
+    /// 메뉴바 위에서 스크롤: 위로 = 펼치기, 아래로 = 숨기기
+    private func globalScroll(_ dy: CGFloat) {
+        guard showOnScroll, let g = geometry(), inMenuBar(NSEvent.mouseLocation, g) else { scrollAccum = 0; return }
+        if Date().timeIntervalSince(scrollAt) > 0.4 { scrollAccum = 0 }
+        scrollAt = Date()
+        scrollAccum += dy
+        guard abs(scrollAccum) >= 12 else { return }
+        let up = scrollAccum > 0
+        scrollAccum = 0
+        hoverArmed = false
+        if up, state == .hidden { apply(.shown, "scroll-up") }
+        else if !up, state != .hidden { apply(.hidden, "scroll-down") }
+    }
+
+    /// 다른 앱의 메뉴/팝업이 열려 있으면 숨기지 않음 (숨긴 앱의 메뉴를 쓰는 도중 사라지는 것 방지)
+    func menuOpen() -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let lo = Int(CGWindowLevelForKey(.popUpMenuWindow)), hi = Int(CGWindowLevelForKey(.screenSaverWindow))
+        let barH = NSStatusBar.system.thickness + 12
+        return list.contains { w in
+            let layer = w[kCGWindowLayer as String] as? Int ?? 0
+            let pid = w[kCGWindowOwnerPID as String] as? Int32 ?? 0
+            guard pid != me else { return false }
+            if layer >= lo && layer < hi { return true }
+            // 상태 아이콘이 띄운 팝오버/패널: 일반 창이 아니고(레이어>0) 메뉴바 바로 아래에 붙어 있음
+            guard layer > 0, ![20, 24, 25].contains(layer),
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat], let y = b["Y"], let h = b["Height"], h > 20
+            else { return false }
+            return y <= barH
+        }
+    }
+
+    // MARK: 단축키 ⌃⌥⌘H (Carbon 전역 단축키 — 권한 불필요)
+
+    private func registerHotkey() {
+        unregisterHotkey()
+        guard hotkeyEnabled, toggle != nil else { return }
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            Task { @MainActor in MenuBarHider.shared.toggleFromHotkey() }
+            return noErr
+        }, 1, &spec, nil, &hotkeyHandler)
+        let id = EventHotKeyID(signature: OSType(0x43525753), id: 1) // 'CRWS'
+        RegisterEventHotKey(UInt32(kVK_ANSI_H), UInt32(controlKey | optionKey | cmdKey), id,
+                            GetApplicationEventTarget(), 0, &hotkeyRef)
+    }
+
+    private func unregisterHotkey() {
+        if let r = hotkeyRef { UnregisterEventHotKey(r); hotkeyRef = nil }
+        if let h = hotkeyHandler { RemoveEventHandler(h); hotkeyHandler = nil }
+    }
+
+    // MARK: 아이콘 간격 (macOS 전역 설정, 재로그인 후 적용)
+
+    enum Spacing: String, CaseIterable, Identifiable {
+        case standard, compact, tight
+        var id: String { rawValue }
+        var title: String { ["standard": "기본", "compact": "좁게", "tight": "아주 좁게"][rawValue]! }
+        var values: (spacing: Int, padding: Int)? {
+            switch self { case .standard: return nil; case .compact: return (8, 6); case .tight: return (4, 4) }
+        }
+    }
+
+    static func applySpacing(_ s: Spacing) {
+        func run(_ args: [String]) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+            p.arguments = ["-currentHost"] + args
+            try? p.run(); p.waitUntilExit()
+        }
+        if let v = s.values {
+            run(["write", "-globalDomain", "NSStatusItemSpacing", "-int", "\(v.spacing)"])
+            run(["write", "-globalDomain", "NSStatusItemSelectionPadding", "-int", "\(v.padding)"])
+        } else {
+            run(["delete", "-globalDomain", "NSStatusItemSpacing"])
+            run(["delete", "-globalDomain", "NSStatusItemSelectionPadding"])
+        }
+        d.set(s.rawValue, forKey: "hider.spacing")
+    }
+
+    // MARK: 아이콘 그림
+
+    /// 선명한 막대: 숨김 = | , 펼침 = ‖ , 모두 펼침 = ⦀(세 줄)
+    static func barImage(state: State) -> NSImage {
+        let n = state == .hidden ? 1 : state == .shown ? 2 : 3
+        let w: CGFloat = 2.5, gap: CGFloat = 2.5, h: CGFloat = 15
+        let width = CGFloat(n) * w + CGFloat(n - 1) * gap + 4
+        let img = NSImage(size: NSSize(width: width, height: 16), flipped: false) { r in
             NSColor.black.setFill()
-            let w: CGFloat = 2.5, h: CGFloat = 15
-            let xs: [CGFloat] = expanded ? [1, r.width - 1 - w] : [(r.width - w) / 2]
-            for x in xs {
+            for i in 0..<n {
+                let x = 2 + CGFloat(i) * (w + gap)
                 NSBezierPath(roundedRect: NSRect(x: x, y: (r.height - h) / 2, width: w, height: h), xRadius: w / 2, yRadius: w / 2).fill()
             }
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = expanded ? "숨긴 아이콘 접기" : "숨긴 아이콘 펼치기"
+        img.accessibilityDescription = state == .hidden ? "숨긴 아이콘 펼치기" : "숨긴 아이콘 접기"
         return img
     }
 
-    /// 0.2초마다 마우스 위치 확인 (손쉬운 사용 권한 불필요)
-    private func startHoverWatch() {
-        hoverTimer?.invalidate()
-        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
-            Task { @MainActor in MenuBarHider.shared.hoverTick() }
-        }
-    }
-
-    private func hoverTick() {
-        guard hoverReveal, let tw = toggle?.button?.window, let screen = tw.screen ?? NSScreen.main else { return }
-        let m = NSEvent.mouseLocation
-        let barHeight = max(NSStatusBar.system.thickness, screen.frame.maxY - screen.visibleFrame.maxY)
-        let inBar = screen.frame.contains(m) && m.y >= screen.frame.maxY - barHeight - 1
-        if collapsed {
-            // 토글(|) 위나 그 주변 40pt 안에 올리면 펼침
-            if inBar, m.x >= tw.frame.minX - 40, m.x <= tw.frame.maxX + 4 {
-                revealedByHover = true
-                outsideSince = nil
-                setCollapsed(false, timer: false)
+    /// 구분선 (펼친 상태에서만 표시)
+    static func lineImage(alpha: CGFloat, dashed: Bool = false) -> NSImage {
+        let img = NSImage(size: NSSize(width: 7, height: 16), flipped: false) { r in
+            NSColor.black.withAlphaComponent(alpha).setFill()
+            if dashed {
+                var y: CGFloat = 1
+                while y < r.height - 1 { NSRect(x: 3, y: y, width: 1.5, height: 2.5).fill(); y += 4.5 }
+            } else {
+                NSRect(x: 3, y: 1, width: 1.5, height: r.height - 2).fill()
             }
-            return
+            return true
         }
-        guard revealedByHover else { return }
-        if inBar || menuOpen() { outsideSince = nil; return }
-        if outsideSince == nil { outsideSince = Date() }
-        if let t = outsideSince, Date().timeIntervalSince(t) > 1.0 {
-            revealedByHover = false
-            setCollapsed(true)
-        }
-    }
-
-    /// 다른 앱의 메뉴/팝업이 열려 있으면 접지 않음 (메뉴 쓰는 도중 아이콘이 사라지는 것 방지)
-    private func menuOpen() -> Bool {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
-        let me = ProcessInfo.processInfo.processIdentifier
-        return list.contains { w in
-            let layer = w[kCGWindowLayer as String] as? Int ?? 0
-            let pid = w[kCGWindowOwnerPID as String] as? Int32 ?? 0
-            return layer >= Int(CGWindowLevelForKey(.popUpMenuWindow)) && layer < Int(CGWindowLevelForKey(.screenSaverWindow)) && pid != me
-        }
-    }
-
-    static let toggleKey = "NSStatusItem Preferred Position CorewiseHiderToggle"
-    static let separatorKey = "NSStatusItem Preferred Position CorewiseHiderSeparator"
-
-    /// | 막대는 반드시 구분선 오른쪽에 있어야 함 (왼쪽이면 접을 때 함께 화면 밖으로 밀려나 사라짐).
-    /// 위치 값은 화면 오른쪽 끝에서의 거리라서, 막대 값이 구분선 값보다 작아야 한다.
-    private static func fixSavedOrder() {
-        let d = UserDefaults.standard
-        guard let t = d.object(forKey: toggleKey) as? Double, let s = d.object(forKey: separatorKey) as? Double, t >= s else { return }
-        d.set(s, forKey: toggleKey)
-        d.set(t, forKey: separatorKey)
-    }
-
-    /// 실행 중 사용자가 ⌘+드래그로 순서를 바꾼 경우 확인
-    private var orderIsValid: Bool {
-        guard let tw = toggle?.button?.window, let sw = separator?.button?.window else { return true }
-        return tw.frame.minX > sw.frame.minX
-    }
-
-    private func install() {
-        guard toggle == nil else { return }
-        MenuBarHider.fixSavedOrder()
-        let t = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        t.autosaveName = "CorewiseHiderToggle"
-        t.button?.target = self
-        t.button?.action = #selector(toggleClicked)
-        t.button?.toolTip = "숨긴 메뉴바 아이콘 보이기/숨기기"
-        let s = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        s.autosaveName = "CorewiseHiderSeparator"
-        s.button?.title = "|"
-        s.button?.toolTip = "⌘+드래그로 이 선 왼쪽에 둔 아이콘이 숨겨집니다"
-        toggle = t
-        separator = s
-        setCollapsed(true)
-        startHoverWatch()
-    }
-
-    private func uninstall() {
-        hoverTimer?.invalidate(); hoverTimer = nil
-        setCollapsed(false)
-        [toggle, separator].compactMap { $0 }.forEach(NSStatusBar.system.removeStatusItem)
-        toggle = nil
-        separator = nil
-    }
-
-    @objc private func toggleClicked() { revealedByHover = false; setCollapsed(!collapsed) }
-
-    func setCollapsed(_ c: Bool, timer: Bool = true) {
-        if c, toggle != nil, !orderIsValid {
-            // 한 번만 재배치 시도. 그래도 뒤집혀 있으면 막대가 사라지지 않도록 접지 않음
-            guard !reorderTried else { return }
-            reorderTried = true
-            // 순서가 뒤집혔으면 다시 만들어 막대를 구분선 오른쪽으로 되돌림
-            separator?.length = NSStatusItem.variableLength
-            [toggle, separator].compactMap { $0 }.forEach(NSStatusBar.system.removeStatusItem)
-            toggle = nil; separator = nil
-            hoverTimer?.invalidate()
-            UserDefaults.standard.removeObject(forKey: MenuBarHider.toggleKey)
-            UserDefaults.standard.removeObject(forKey: MenuBarHider.separatorKey)
-            install()
-            return
-        }
-        collapsed = c
-        // 구분선 길이를 크게 늘리면 그 왼쪽 아이콘들이 화면 밖으로 밀려남
-        separator?.length = c ? 10_000 : NSStatusItem.variableLength
-        separator?.button?.title = c ? "" : "|"
-        toggle?.button?.image = MenuBarHider.barImage(expanded: !c)
-        collapseTimer?.invalidate()
-        if !c, timer, autoCollapse > 0, toggle != nil {
-            collapseTimer = Timer.scheduledTimer(withTimeInterval: autoCollapse, repeats: false) { _ in
-                Task { @MainActor in MenuBarHider.shared.setCollapsed(true) }
-            }
-        }
+        img.isTemplate = true
+        return img
     }
 }
