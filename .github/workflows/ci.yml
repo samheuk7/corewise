@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (macOS, Universal)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcode-select -p
+          xcodebuild -version
+
+      - name: Shell script syntax
+        run: |
+          for f in *.sh; do bash -n "$f"; done
+
+      # build.sh uses /Applications/Xcode.app, which points to the runner's default Xcode.
+      - name: Build Corewise.app + corewised
+        run: ./build.sh
+
+      - name: Verify outputs
+        run: |
+          test -x build/Corewise.app/Contents/MacOS/Corewise
+          test -x build/corewised
+          plutil -lint build/Corewise.app/Contents/Info.plist
+          plutil -lint Resources/local.corewise.daemon.plist
+          # Universal binary must contain both architectures
+          lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q arm64
+          lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q x86_64
+          lipo -info build/corewised | grep -q arm64
+          lipo -info build/corewised | grep -q x86_64
