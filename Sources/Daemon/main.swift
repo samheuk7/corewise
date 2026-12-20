@@ -106,21 +106,12 @@ final class Controller {
                                                  reason: b.present ? "이 Mac은 충전 제어 미지원" : "배터리 없음")
             return
         }
-        var allow = true, discharge = false, reason = "제한 꺼짐 — 기본 충전"
-        if cfg.limitEnabled {
-            let limit = cfg.topUp ? 100 : cfg.limit
-            if b.percent >= limit { allow = false; reason = "\(limit)% 도달 — 충전 유지(과충전 방지)" }
-            else if b.percent <= limit - cfg.sailing { allow = true; reason = "\(limit)%까지 충전 중" }
-            else { allow = chargingAllowed; reason = allow ? "\(limit)%까지 충전 중" : "\(limit - cfg.sailing)~\(limit)% 구간 유지" }
-            if cfg.topUp { reason = b.percent >= 100 ? "완충 완료" : "완충 진행 중 (1회)" }
-            if cfg.dischargeToLimit, !cfg.topUp, b.pluggedIn, ChargeControl.canDischarge, b.percent > limit + 2 {
-                discharge = true; reason = "\(limit)%까지 방전 중"
-            }
-        }
-        if cfg.heatProtection, let t = b.temperature {
-            if t >= 40 { heatPaused = true } else if t <= 37 { heatPaused = false }
-            if heatPaused && allow { allow = false; reason = String(format: "배터리 %.0f°C — 고온 충전 일시정지", t) }
-        }
+        let decision = ChargePolicy.decide(percent: b.percent, pluggedIn: b.pluggedIn, temperature: b.temperature,
+                                           config: cfg, chargingAllowed: chargingAllowed, heatPaused: heatPaused,
+                                           canDischarge: ChargeControl.canDischarge)
+        heatPaused = decision.heatPaused
+        let allow = decision.allow, discharge = decision.discharge
+        var reason = decision.reason
         if allow != chargingAllowed || tick <= 5 {
             do { try ChargeControl.setCharging(allow, bclmLimit: cfg.limit); chargingAllowed = allow }
             catch { reason = "충전 제어 실패: \(error)" }
@@ -201,13 +192,8 @@ final class Controller {
         let cpu = Sensors.cpuTemp(sensors)
         let gpu = Sensors.gpuTemp(sensors)
         // 온도는 상승엔 빠르게, 하강엔 천천히 반응 (팬 소음 출렁임 방지)
-        func ema(_ old: Double?, _ new: Double?) -> Double? {
-            guard let new else { return nil }
-            guard let old else { return new }
-            return old + (new - old) * (new > old ? 0.6 : 0.15)
-        }
-        cpuEMA = ema(cpuEMA, cpu)
-        gpuEMA = ema(gpuEMA, gpu)
+        cpuEMA = TempSmoothing.ema(cpuEMA, cpu)
+        gpuEMA = TempSmoothing.ema(gpuEMA, gpu)
         loadEMA += (load.sample() - loadEMA) * 0.3
 
         let (demand, curveName) = Policy.demand(config: config, cpu: cpuEMA, gpu: gpuEMA, load: loadEMA)
@@ -221,12 +207,8 @@ final class Controller {
             // 수면 복귀 등으로 SMC가 자동 모드로 돌아갔으면 재설정
             if !manualActive || (tick % 5 == 0 && hasModeKey && fans.contains { !$0.manual }) { setManual(true) }
             for (i, f) in fans.enumerated() {
-                let want = f.min + demand * (f.max - f.min)
-                let up = (f.max - f.min) * 0.25     // 초당 최대 상승폭
-                let down = (f.max - f.min) * 0.04   // 초당 최대 하강폭 (천천히)
-                var next = current[i]
-                next = want > next ? min(want, next + up) : max(want, next - down)
-                next = min(f.max, max(f.min, next))
+                // 초당 최대 상승폭 25%, 하강폭 4% (천천히)
+                let next = FanRamp.next(current: current[i], demand: demand, min: f.min, max: f.max)
                 if abs(next - f.target) >= 30 || tick % 10 == 0 {
                     do { try SMC.shared.write("F\(i)Tg", next) } catch { message = "\(error)" }
                 }

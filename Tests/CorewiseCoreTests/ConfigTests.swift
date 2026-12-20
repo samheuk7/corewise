@@ -1,0 +1,74 @@
+import Foundation
+import Testing
+@testable import CorewiseCore
+
+/// The daemon reads config.json as root, so decoding must be forgiving about missing keys
+/// and must clamp values that could harm the battery.
+@Suite("Config decoding")
+struct ConfigTests {
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSON.dec.decode(type, from: Data(json.utf8))
+    }
+
+    @Test func emptyConfigUsesDefaults() throws {
+        let c = try decode(FanConfig.self, "{}")
+        #expect(c == FanConfig())
+        #expect(c.mode == .smart)
+        #expect(c.fixedPercent == 0.5)
+        #expect(!c.boost)
+        #expect(c.turbo == .system)
+        #expect(c.battery.limitEnabled)
+        #expect(c.battery.limit == 80)
+        #expect(c.battery.sailing == 5)
+        #expect(c.battery.heatProtection)
+    }
+
+    @Test func partialConfigKeepsOtherDefaults() throws {
+        let c = try decode(FanConfig.self, #"{"mode":"max","battery":{"limit":60}}"#)
+        #expect(c.mode == .max)
+        #expect(c.battery.limit == 60)
+        #expect(c.battery.sailing == 5)
+        #expect(c.battery.heatProtection)
+    }
+
+    @Test(arguments: [(10, 50), (49, 50), (50, 50), (75, 75), (100, 100), (150, 100)])
+    func clampsChargeLimit(_ input: Int, _ expected: Int) throws {
+        let b = try decode(BatteryConfig.self, #"{"limit":\#(input)}"#)
+        #expect(b.limit == expected)
+    }
+
+    @Test(arguments: [(0, 1), (1, 1), (10, 10), (20, 20), (99, 20)])
+    func clampsSailingBand(_ input: Int, _ expected: Int) throws {
+        let b = try decode(BatteryConfig.self, #"{"sailing":\#(input)}"#)
+        #expect(b.sailing == expected)
+    }
+
+    @Test func unknownModeIsRejected() {
+        // The daemon then keeps its previous config instead of guessing.
+        #expect(throws: (any Error).self) { try decode(FanConfig.self, #"{"mode":"turbo-max"}"#) }
+    }
+
+    @Test func roundTripsThroughJSON() throws {
+        var c = FanConfig()
+        c.mode = .fixed
+        c.fixedPercent = 0.35
+        c.boost = true
+        c.turbo = .offOnBattery
+        c.battery.limit = 65
+        c.battery.sailing = 3
+        c.battery.dischargeToLimit = true
+        let back = try JSON.dec.decode(FanConfig.self, from: JSON.enc.encode(c))
+        #expect(back == c)
+    }
+
+    @Test func everyModeHasTitleAndDetail() {
+        for m in FanMode.allCases {
+            #expect(!m.title.isEmpty)
+            #expect(!m.detail.isEmpty)
+        }
+        for t in TurboMode.allCases {
+            #expect(!t.title.isEmpty)
+            #expect(!t.shortTitle.isEmpty)
+        }
+    }
+}

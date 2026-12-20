@@ -24,10 +24,13 @@ enum Policy {
     static var emergencyTemp: Double { Machine.emergencyTemp }
 
     /// nil = 시스템 자동에 맡김
-    static func demand(config: FanConfig, cpu: Double?, gpu: Double?, load: Double) -> (Double?, String) {
+    /// `curveOffset`·`emergencyTemp`는 기본값으로 이 Mac의 값을 쓰며, 테스트에서만 직접 지정합니다.
+    static func demand(config: FanConfig, cpu: Double?, gpu: Double?, load: Double,
+                       curveOffset off: Double = Machine.curveOffset,
+                       emergencyTemp emergency: Double = Machine.emergencyTemp) -> (Double?, String) {
         if config.mode == .system { return (nil, "시스템") }
         // 긴급 냉각은 고정·최대 모드보다 먼저 확인 (고정 0%에서도 과열 시 최대 출력)
-        if (cpu ?? 0) >= emergencyTemp || (gpu ?? 0) >= emergencyTemp { return (1, "긴급 냉각") }
+        if (cpu ?? 0) >= emergency || (gpu ?? 0) >= emergency { return (1, "긴급 냉각") }
         switch config.mode {
         case .max: return (1, "최대")
         case .fixed: return (min(1, max(0, config.fixedPercent)), "고정")
@@ -51,7 +54,6 @@ enum Policy {
         default: curve = .work
         }
         // GPU는 CPU보다 5°C 여유를 두고 같은 커브 적용
-        let off = Machine.curveOffset
         let g = gpu.map { curve.value($0 - 5 - off) } ?? 0
         let d = max(curve.value(cpu - off), g, floor)
         return (d, curve.name + (floor > 0 ? "+부하" : "") + (config.boost && config.mode == .smart ? "(부스트)" : ""))

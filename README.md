@@ -61,6 +61,15 @@ Xcode가 설치된 Mac에서:
 sudo ./install.sh
 ```
 
+### 테스트
+팬 커브·긴급 냉각, 충전 상한·재충전 구간·고온 일시정지, 팬 RPM 변화 속도, 설정 파일 읽기는 단위 테스트로 검사합니다.
+SMC나 root 권한 없이 실행됩니다.
+```bash
+swift test
+```
+`Package.swift`는 테스트 전용입니다. 앱과 데몬 빌드는 계속 `build.sh`가 담당합니다.
+push와 pull request마다 GitHub Actions가 빌드와 테스트를 실행합니다.
+
 ### 확인 · 제거
 팬 상태 확인: `build/corewised --probe`  ·  전체 SMC 키 덤프: `build/corewised --dump`
 제거: `sudo ./uninstall.sh`

@@ -47,3 +47,16 @@ jobs:
           lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q x86_64
           lipo -info build/corewised | grep -q arm64
           lipo -info build/corewised | grep -q x86_64
+
+  test:
+    name: Unit tests (CorewiseCore)
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Run tests
+        run: swift test --parallel
