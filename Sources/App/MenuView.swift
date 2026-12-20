@@ -39,7 +39,8 @@ struct MenuView: View {
             }
 
             Divider()
-            if Machine.supportsTurbo { turboRow }
+            // 터보는 Intel Mac에서, 데몬이 커널 확장을 쓸 수 없다고 알리지 않은 경우에만
+            if Machine.supportsTurbo && model.daemon?.turbo?.available != false { turboRow }
             HStack(spacing: 4) {
                 Label("팬", systemImage: "fan").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
                 ForEach([FanMode.system, .silent, .smart, .work, .performance]) { m in
@@ -112,9 +113,10 @@ struct MenuView: View {
         var fan = "팬: \(d.effectiveCurve)"
         if let demand = d.demand { fan += " \(Int(demand * 100))%" }
         parts.append(fan)
-        if let t = d.turbo {
-            let limited: Bool? = model.battery.pluggedIn ? t.lowPowerAC : t.lowPowerBattery
-            parts.append("터보: " + (limited == true ? "제한" : "사용"))
+        if let t = d.turbo, t.available == true, let limited = t.limited {
+            let want = model.config.turbo.wantsTurboOff
+            let pending = t.message == nil && want != nil && want != limited
+            parts.append("터보: " + (pending ? "전환 중…" : (limited ? "꺼짐" : "사용")))
         }
         if let b = d.battery { parts.append("배터리: " + b.reason) }
         return parts.joined(separator: " · ")

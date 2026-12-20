@@ -52,6 +52,18 @@ struct ConfigTests {
         #expect(TurboMode.allCases == [.system, .on, .off])
     }
 
+    @Test func turboTargets() {
+        #expect(TurboMode.system.wantsTurboOff == nil)
+        #expect(TurboMode.on.wantsTurboOff == false)
+        #expect(TurboMode.off.wantsTurboOff == true)
+    }
+
+    @Test func turboStatusFromOlderDaemonStillDecodes() throws {
+        // Status written by the old Low Power Mode daemon: unknown keys are ignored.
+        let t = try decode(TurboStatus.self, #"{"lowPowerAC":true,"lowPowerBattery":false}"#)
+        #expect(t.available == nil && t.limited == nil && t.message == nil)
+    }
+
     @Test func unknownModeIsRejected() {
         // The daemon then keeps its previous config instead of guessing.
         #expect(throws: (any Error).self) { try decode(FanConfig.self, #"{"mode":"turbo-max"}"#) }

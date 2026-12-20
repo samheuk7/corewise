@@ -49,6 +49,12 @@ struct DisplaysPage: View {
 struct TurboCard: View {
     @ObservedObject var model: AppModel
 
+    /// 선택한 모드와 데몬이 보고한 실제 상태가 다르면 '전환 중'
+    func turboPending(_ t: TurboStatus) -> Bool {
+        guard t.message == nil, let limited = t.limited, let want = model.config.turbo.wantsTurboOff else { return false }
+        return want != limited
+    }
+
     var body: some View {
         Card(title: "터보 부스트") {
             Picker("", selection: $model.config.turbo) {
@@ -56,15 +62,16 @@ struct TurboCard: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .disabled(model.daemon?.turbo?.available == false)
             if let t = model.daemon?.turbo, model.daemonAlive {
-                Row(label: "전원 연결 시", value: t.lowPowerAC.map { $0 ? "터보 제한" : "터보 사용" } ?? "-")
-                if model.battery.present {
-                    Row(label: "배터리 사용 시", value: t.lowPowerBattery.map { $0 ? "터보 제한" : "터보 사용" } ?? "-")
+                if t.available == true {
+                    Row(label: "현재 상태", value: turboPending(t) ? "전환 중…" : (t.limited.map { $0 ? "터보 꺼짐" : "터보 사용" } ?? (model.config.turbo == .system ? "자동 (건드리지 않음)" : "준비 중…")))
                 }
+                if let m = t.message { Text(m).font(.caption).foregroundStyle(.orange) }
             } else {
                 Text("터보 제어는 제어 데몬이 실행 중일 때만 동작합니다.").font(.caption).foregroundStyle(.orange)
             }
-            Text("macOS 저전력 모드로 CPU 최대 클럭을 제한합니다. 끄면 발열·팬 소음·전력 소모가 크게 줄고, 켜면 빌드·렌더링 속도가 빨라집니다. 시스템 설정 > 배터리의 저전력 모드와 같은 설정입니다.")
+            Text("Intel 맥 전용. CPU의 터보 부스트 비트를 직접 끕니다(저전력 모드·화면 밝기는 건드리지 않음). 전환에 몇 초 걸립니다. 끄면 발열·팬 소음·전력 소모가 줄고, 켜면 빌드·렌더링이 빨라집니다. Turbo Boost Switcher의 커널 확장을 사용합니다.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
