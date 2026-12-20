@@ -39,14 +39,7 @@ struct MenuView: View {
             }
 
             Divider()
-            HStack(spacing: 4) {
-                Label("터보", systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
-                ForEach(TurboMode.allCases) { t in
-                    Button { model.config.turbo = t } label: { Text(t.shortTitle).lineLimit(1).fixedSize().frame(maxWidth: .infinity) }
-                        .buttonStyle(.bordered).controlSize(.small)
-                        .tint(model.config.turbo == t ? .orange : nil)
-                }
-            }
+            if Machine.supportsTurbo { turboRow }
             HStack(spacing: 4) {
                 Label("팬", systemImage: "fan").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
                 ForEach([FanMode.system, .silent, .smart, .work, .performance]) { m in
@@ -80,6 +73,18 @@ struct MenuView: View {
     }
 
     private let labelWidth: CGFloat = 58
+
+    /// 터보 부스트 (Intel Mac만)
+    private var turboRow: some View {
+        HStack(spacing: 4) {
+            Label("터보", systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
+            ForEach(TurboMode.allCases) { t in
+                Button { model.config.turbo = t } label: { Text(t.shortTitle).lineLimit(1).fixedSize().frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .tint(model.config.turbo == t ? .orange : nil)
+            }
+        }
+    }
 
     /// 충전 한도: 켜고 끄기 + 50~100% (5% 단위). 대시보드의 배터리 설정과 같은 값.
     private var chargeLimitRow: some View {

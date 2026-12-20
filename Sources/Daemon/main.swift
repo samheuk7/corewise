@@ -74,6 +74,16 @@ final class Controller {
 
     /// 터보 부스트: macOS 저전력 모드가 켜지면 CPU 터보 클럭이 제한됨 (5초마다 상태 확인)
     func turboStep() {
+        guard Machine.supportsTurbo else {
+            // Apple Silicon에는 터보 부스트가 없어 제어하지 않음. 예전 버전이 저전력 모드를 바꿔 두었으면 한 번만 되돌림.
+            if appliedTurbo == nil, config.turbo != .system {
+                Controller.releaseTurbo()
+                print("Apple Silicon: 터보 제어를 하지 않으므로 저전력 모드를 기본값으로 되돌림")
+            }
+            appliedTurbo = .system
+            turboStatus = nil
+            return
+        }
         let mode = config.turbo
         if mode != appliedTurbo {
             switch mode {

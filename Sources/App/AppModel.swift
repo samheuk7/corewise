@@ -60,6 +60,8 @@ final class AppModel: ObservableObject {
         } else {
             config = FanConfig()
         }
+        // Apple Silicon에는 터보 제어가 없으므로 예전에 저장한 터보 설정은 "건드리지 않음"으로 정리
+        if !Machine.supportsTurbo, config.turbo != .system { config.turbo = .system }
         boostApps = UserDefaults.standard.stringArray(forKey: "boostApps") ?? Self.defaultBoostApps
         do { try SMC.shared.open() } catch { smcError = "\(error)" }
         saveConfig()
