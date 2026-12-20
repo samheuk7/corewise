@@ -53,8 +53,20 @@ struct MenuView: View {
             if model.battery.present { chargeLimitRow }
             if let d = model.daemon, model.daemonAlive {
                 Text(statusLine(d)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if model.daemonInstallState == .outdated {
+                    daemonActionRow("새 버전의 제어 데몬이 있습니다.", button: "업데이트", warning: false)
+                }
             } else {
-                Text("제어 데몬이 실행 중이 아닙니다. sudo ./install.sh로 설치하세요.").font(.caption).foregroundStyle(.orange)
+                daemonActionRow(
+                    model.daemonInstallState == .notInstalled
+                        ? "팬·충전 제어 데몬이 설치돼 있지 않습니다."
+                        : "제어 데몬이 실행 중이 아닙니다.",
+                    button: model.daemonInstallState == .notInstalled ? "설치" : "다시 설치",
+                    warning: true
+                )
+            }
+            if let error = model.daemonInstallError {
+                Text(error).font(.caption2).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
 
             Divider()
@@ -74,6 +86,17 @@ struct MenuView: View {
     }
 
     private let labelWidth: CGFloat = 58
+
+    /// 데몬 설치·업데이트 안내 줄. 버튼을 누르면 macOS 관리자 암호 창이 뜸.
+    func daemonActionRow(_ message: String, button: String, warning: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(message).font(.caption).foregroundStyle(warning ? Color.orange : Color.secondary)
+            Spacer()
+            Button(button) { model.installDaemon() }
+                .controlSize(.small)
+                .help("관리자 암호를 입력하면 팬·충전 제어 데몬을 설치합니다")
+        }
+    }
 
     /// 터보 부스트 (Intel Mac만)
     private var turboRow: some View {

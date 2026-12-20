@@ -33,7 +33,7 @@ jobs:
 
       - name: Shell script syntax
         run: |
-          for f in *.sh; do bash -n "$f"; done
+          for f in *.sh Resources/*.sh; do bash -n "$f"; done
 
       # build.sh uses /Applications/Xcode.app, which points to the runner's default Xcode.
       - name: Build Corewise.app + corewised
@@ -48,6 +48,8 @@ jobs:
           test -x build/corewised
           plutil -lint build/Corewise.app/Contents/Info.plist
           plutil -lint Resources/local.corewise.daemon.plist
+          test -x build/Corewise.app/Contents/Resources/install-daemon.sh
+          test -x build/Corewise.app/Contents/Resources/corewised
           # Universal binary must contain both architectures
           lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q arm64
           lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q x86_64
@@ -64,7 +66,7 @@ jobs:
           mkdir -p "$STAGE/build" "$STAGE/Resources"
           ditto build/Corewise.app "$STAGE/build/Corewise.app"
           cp build/corewised "$STAGE/build/"
-          cp Resources/local.corewise.daemon.plist "$STAGE/Resources/"
+          cp Resources/local.corewise.daemon.plist Resources/install-daemon.sh "$STAGE/Resources/"
           cp install.sh uninstall.sh README.md LICENSE "$STAGE/"
           ditto -c -k --keepParent "$STAGE" "dist/$NAME-macos-universal.zip"
           (cd dist && shasum -a 256 "$NAME-macos-universal.zip" > SHA256SUMS.txt && cat SHA256SUMS.txt)
@@ -77,6 +79,7 @@ jobs:
           cd "/tmp/unzip/$N"
           test -x install.sh && test -x build/corewised && test -x build/Corewise.app/Contents/MacOS/Corewise
           test -f Resources/local.corewise.daemon.plist
+          test -x Resources/install-daemon.sh
           codesign --verify build/Corewise.app
 
       - name: Upload release zip

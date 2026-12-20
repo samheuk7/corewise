@@ -35,6 +35,9 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(boostApps, forKey: "boostApps"); refreshBoost() }
     }
     @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+    // 제어 데몬 설치 상태 (앱 안에서 설치/업데이트)
+    @Published var daemonInstallState: DaemonInstaller.State = DaemonInstaller.state()
+    @Published var daemonInstallError: String?
 
     static let defaultBoostApps = [
         "com.apple.dt.Xcode", "com.apple.FinalCut", "com.apple.Compressor", "com.apple.logic10",
@@ -107,6 +110,12 @@ final class AppModel: ObservableObject {
         if config.battery.topUp, battery.present, !battery.pluggedIn || battery.percent >= 100 {
             config.battery.topUp = false
         }
+    }
+
+    /// macOS 관리자 암호 창을 띄워 앱에 든 데몬을 설치하거나 새 버전으로 바꿈.
+    func installDaemon() {
+        daemonInstallError = DaemonInstaller.install()
+        daemonInstallState = DaemonInstaller.state()
     }
 
     func refreshBoost() {

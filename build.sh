@@ -26,6 +26,9 @@ $TC/lipo -create $OUT/obj/corewised-* -output $OUT/corewised
 $TC/lipo -create $OUT/obj/Corewise-* -output $APP/Contents/MacOS/Corewise
 cp Resources/Info.plist $APP/Contents/Info.plist
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
-codesign --force --sign - $APP >/dev/null 2>&1 || true
+# 앱이 관리자 암호 창으로 데몬을 직접 설치할 수 있게 데몬과 설치 스크립트를 함께 넣음 (서명 순서: 데몬 → 앱)
 codesign --force --sign - $OUT/corewised >/dev/null 2>&1 || true
+cp $OUT/corewised $APP/Contents/Resources/corewised
+cp Resources/local.corewise.daemon.plist Resources/install-daemon.sh $APP/Contents/Resources/
+codesign --force --sign - $APP >/dev/null 2>&1 || true
 echo "빌드 완료 (Universal: arm64 + x86_64): $APP, $OUT/corewised"
