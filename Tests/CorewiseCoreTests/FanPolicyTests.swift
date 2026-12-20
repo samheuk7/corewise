@@ -104,11 +104,12 @@ struct PolicyTests {
         #expect(demand(.fixed, cpu: 30, fixed: 0.3) == D(0.3, "고정"))
         #expect(demand(.fixed, cpu: 30, fixed: 1.7).value == 1)
         #expect(demand(.fixed, cpu: 30, fixed: -0.2).value == 0)
-        // Fixed/max don't need a CPU sensor.
-        #expect(approx(demand(.fixed, cpu: nil, fixed: 0.6).value, 0.6))
+        // Max needs no sensor; fixed does, since without a temperature it can't detect overheating.
+        #expect(demand(.max, cpu: nil) == D(1, "최대"))
+        #expect(demand(.fixed, cpu: nil, fixed: 0) == D(nil, "센서 없음 → 시스템"))
     }
 
-    @Test(arguments: [FanMode.silent, .smart, .work, .performance])
+    @Test(arguments: [FanMode.silent, .smart, .work, .performance, .fixed])
     func missingSensorFallsBackToSystem(_ mode: FanMode) {
         #expect(demand(mode, cpu: nil) == D(nil, "센서 없음 → 시스템"))
     }

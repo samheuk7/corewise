@@ -46,6 +46,45 @@ struct FanRampTests {
     }
 }
 
+@Suite("SensorHold")
+struct SensorHoldTests {
+    @Test func smoothsLikeTempSmoothing() {
+        var h = SensorHold()
+        #expect(h.update(50) == 50)
+        #expect(abs(h.update(60)! - 56) < 1e-9)
+    }
+
+    @Test func keepsLastValueThroughShortDropouts() {
+        var h = SensorHold()
+        _ = h.update(70)
+        for _ in 0..<SensorHold.maxMisses {
+            #expect(h.update(nil) == 70)   // control stays manual during a brief SMC hiccup
+        }
+    }
+
+    @Test func givesUpAfterSustainedDropout() {
+        var h = SensorHold()
+        _ = h.update(70)
+        for _ in 0..<SensorHold.maxMisses { _ = h.update(nil) }
+        #expect(h.update(nil) == nil)     // hand control back to the system
+        #expect(h.update(65) == 65)       // and start fresh once readings return
+    }
+
+    @Test func aReadingResetsTheMissCounter() {
+        var h = SensorHold()
+        _ = h.update(70)
+        for _ in 0..<SensorHold.maxMisses { _ = h.update(nil) }
+        _ = h.update(70)
+        for _ in 0..<SensorHold.maxMisses { #expect(h.update(nil) != nil) }
+    }
+
+    @Test func neverHadAValue() {
+        var h = SensorHold()
+        #expect(h.update(nil) == nil)
+        #expect(h.misses == 0)
+    }
+}
+
 @Suite("TempSmoothing")
 struct TempSmoothingTests {
     @Test func passesThroughFirstAndMissingReadings() {

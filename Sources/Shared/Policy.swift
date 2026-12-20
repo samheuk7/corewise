@@ -31,12 +31,10 @@ enum Policy {
         if config.mode == .system { return (nil, "시스템") }
         // 긴급 냉각은 고정·최대 모드보다 먼저 확인 (고정 0%에서도 과열 시 최대 출력)
         if (cpu ?? 0) >= emergency || (gpu ?? 0) >= emergency { return (1, "긴급 냉각") }
-        switch config.mode {
-        case .max: return (1, "최대")
-        case .fixed: return (min(1, max(0, config.fixedPercent)), "고정")
-        default: break
-        }
+        if config.mode == .max { return (1, "최대") }
+        // 고정 모드도 온도를 못 읽으면 과열을 감지할 수 없으므로 시스템 제어에 맡김
         guard let cpu else { return (nil, "센서 없음 → 시스템") }
+        if config.mode == .fixed { return (min(1, max(0, config.fixedPercent)), "고정") }
 
         let curve: Curve
         var floor = 0.0

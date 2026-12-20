@@ -94,6 +94,41 @@ struct DischargeTests {
     }
 }
 
+@Suite("ChargePolicy — re-applying SMC keys")
+struct ReassertTests {
+    private func write(allow: Bool, applied: Bool, charging: Bool = false, first: Bool = false, periodic: Bool = false) -> Bool {
+        ChargePolicy.shouldWriteCharging(allow: allow, applied: applied, charging: charging, firstRun: first, periodic: periodic)
+    }
+
+    @Test func writesOnChangeAndAtStart() {
+        #expect(write(allow: false, applied: true))
+        #expect(write(allow: true, applied: false))
+        #expect(write(allow: true, applied: true, first: true))
+    }
+
+    @Test func reappliesBlockWhenBatteryIsChargingAnyway() {
+        // e.g. macOS reset the key after sleep: we think it's blocked but current flows in.
+        #expect(write(allow: false, applied: false, charging: true))
+    }
+
+    @Test func reappliesBlockPeriodically() {
+        #expect(write(allow: false, applied: false, periodic: true))
+        #expect(!write(allow: false, applied: false))
+    }
+
+    @Test func leavesAllowedChargingAlone() {
+        #expect(!write(allow: true, applied: true, charging: true, periodic: true))
+    }
+
+    @Test func dischargeRewrites() {
+        #expect(ChargePolicy.shouldWriteDischarge(discharge: true, applied: false, periodic: false))
+        #expect(ChargePolicy.shouldWriteDischarge(discharge: false, applied: true, periodic: false))
+        #expect(ChargePolicy.shouldWriteDischarge(discharge: true, applied: true, periodic: true))
+        #expect(!ChargePolicy.shouldWriteDischarge(discharge: true, applied: true, periodic: false))
+        #expect(!ChargePolicy.shouldWriteDischarge(discharge: false, applied: false, periodic: true))
+    }
+}
+
 @Suite("ChargePolicy — heat protection")
 struct HeatTests {
     @Test func pausesAt40() {

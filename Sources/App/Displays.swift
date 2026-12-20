@@ -103,12 +103,21 @@ final class DisplayManager: ObservableObject {
         if d.ddc {
             let raw = UInt16((value * d.maxValue).rounded())
             queue.async { _ = ddc_write(d.id, Int32(d.externalIndex), 0x10, raw) }
-            if gammaApplied.contains(id) { CGDisplayRestoreColorSyncSettings(); gammaApplied.remove(id) }
+            if gammaApplied.contains(id) {
+                gammaApplied.remove(id)
+                // 복원은 모든 디스플레이에 적용되므로, 다른 화면의 소프트웨어 감광은 다시 걸어 줌
+                CGDisplayRestoreColorSyncSettings()
+                for other in displays where gammaApplied.contains(other.id) { applyGamma(other.id, other.brightness) }
+            }
         } else if !d.builtin {
-            let g = Float(0.25 + 0.75 * value)   // 완전히 꺼지지 않게 하한 25%
-            CGSetDisplayTransferByFormula(id, 0, g, 1, 0, g, 1, 0, g, 1)
-            gammaApplied.insert(id)
+            applyGamma(id, value)
         }
+    }
+
+    private func applyGamma(_ id: CGDirectDisplayID, _ value: Double) {
+        let g = Float(0.25 + 0.75 * value)   // 완전히 꺼지지 않게 하한 25%
+        CGSetDisplayTransferByFormula(id, 0, g, 1, 0, g, 1, 0, g, 1)
+        gammaApplied.insert(id)
     }
 
     func restore() { if !gammaApplied.isEmpty { CGDisplayRestoreColorSyncSettings() } }

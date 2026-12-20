@@ -103,11 +103,21 @@ enum Sensors {
     }
 
     private static var cache: [(key: String, name: String, group: SensorGroup)]?
+    private static var discoveredAt = Date.distantPast
     private static let lock = NSLock()
+
+    /// 센서 목록을 다시 찾을지. 부팅 직후엔 SMC 센서 값이 비정상이라 CPU 센서가 빠질 수 있으므로
+    /// CPU 센서가 없으면 30초마다, 있으면 10분마다 다시 찾음.
+    static func needsRediscovery(hasCPU: Bool, age: TimeInterval) -> Bool {
+        age >= (hasCPU ? 600 : 30)
+    }
 
     static func discover() -> [(key: String, name: String, group: SensorGroup)] {
         lock.lock(); defer { lock.unlock() }
-        if let c = cache { return c }
+        if let c = cache,
+           !needsRediscovery(hasCPU: c.contains { $0.group == .cpu }, age: Date().timeIntervalSince(discoveredAt)) {
+            return c
+        }
         var out: [(String, String, SensorGroup)] = []
         for k in SMC.shared.allKeys() where k.hasPrefix("T") {
             guard let (g, n) = classify(k), let v = SMC.shared.double(k), v > 10, v < 130 else { continue }
@@ -115,6 +125,7 @@ enum Sensors {
         }
         out.sort { ($0.2.sortKey, $0.0) < ($1.2.sortKey, $1.0) }
         cache = out
+        discoveredAt = Date()
         return out
     }
 

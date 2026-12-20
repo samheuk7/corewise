@@ -43,6 +43,9 @@ final class Controller {
     var manualActive = false
     var cpuEMA: Double?
     var gpuEMA: Double?
+    var cpuHold = SensorHold()
+    var gpuHold = SensorHold()
+    var batterySteps = 0
     var loadEMA = 0.0
     var current: [Double] = []
     let load = CPULoad()
@@ -72,16 +75,18 @@ final class Controller {
     /// 터보 부스트: macOS 저전력 모드가 켜지면 CPU 터보 클럭이 제한됨 (5초마다 상태 확인)
     func turboStep() {
         let mode = config.turbo
-        if mode != appliedTurbo, mode != .system {
+        if mode != appliedTurbo {
             switch mode {
             case .on: _ = Controller.pmset(["-a", "lowpowermode", "0"])
             case .off: _ = Controller.pmset(["-a", "lowpowermode", "1"])
             case .offOnBattery:
                 _ = Controller.pmset(["-b", "lowpowermode", "1"])
                 _ = Controller.pmset(["-c", "lowpowermode", "0"])
-            case .system: break
+            case .system:
+                // "건드리지 않음"으로 돌아오면 Corewise가 켠 저전력 모드를 되돌림
+                if let prev = appliedTurbo, prev != .system { Controller.releaseTurbo() }
             }
-            print("터보 모드: \(mode.rawValue)")
+            if mode != .system || appliedTurbo != nil { print("터보 모드: \(mode.rawValue)") }
         }
         appliedTurbo = mode
         // pmset -g custom: "Battery Power:" / "AC Power:" 섹션별 lowpowermode 값
@@ -95,6 +100,11 @@ final class Controller {
             else if section.hasPrefix("Battery") { st.lowPowerBattery = parts[1] == "1" }
         }
         turboStatus = st
+    }
+
+    /// Corewise가 바꾼 저전력 모드를 macOS 기본값(꺼짐 = 터보 사용)으로 되돌림
+    static func releaseTurbo() {
+        _ = pmset(["-a", "lowpowermode", "0"])
     }
 
     /// 과충전 방지 + 최적화 충전 (5초마다)
@@ -112,11 +122,15 @@ final class Controller {
         heatPaused = decision.heatPaused
         let allow = decision.allow, discharge = decision.discharge
         var reason = decision.reason
-        if allow != chargingAllowed || tick <= 5 {
+        batterySteps += 1
+        let periodic = batterySteps % 12 == 0   // 약 1분마다 다시 확인
+        if ChargePolicy.shouldWriteCharging(allow: allow, applied: chargingAllowed, charging: b.charging,
+                                            firstRun: batterySteps == 1, periodic: periodic) {
+            if !allow && !chargingAllowed && b.charging { print("충전 차단이 풀려 있어 다시 적용 (잠자기 복귀 등)") }
             do { try ChargeControl.setCharging(allow, bclmLimit: cfg.limit); chargingAllowed = allow }
             catch { reason = "충전 제어 실패: \(error)" }
         }
-        if discharge != discharging {
+        if ChargePolicy.shouldWriteDischarge(discharge: discharge, applied: discharging, periodic: periodic) {
             do { try ChargeControl.setDischarge(discharge); discharging = discharge }
             catch { reason = "방전 제어 실패: \(error)" }
         }
@@ -192,8 +206,8 @@ final class Controller {
         let cpu = Sensors.cpuTemp(sensors)
         let gpu = Sensors.gpuTemp(sensors)
         // 온도는 상승엔 빠르게, 하강엔 천천히 반응 (팬 소음 출렁임 방지)
-        cpuEMA = TempSmoothing.ema(cpuEMA, cpu)
-        gpuEMA = TempSmoothing.ema(gpuEMA, gpu)
+        cpuEMA = cpuHold.update(cpu)   // 잠깐 안 읽히면 몇 초간 마지막 값 유지
+        gpuEMA = gpuHold.update(gpu)
         loadEMA += (load.sample() - loadEMA) * 0.3
 
         let (demand, curveName) = Policy.demand(config: config, cpu: cpuEMA, gpu: gpuEMA, load: loadEMA)
@@ -205,7 +219,9 @@ final class Controller {
             let fans = Fans.readAll()
             if current.count != fans.count { current = fans.map(\.actual) }
             // 수면 복귀 등으로 SMC가 자동 모드로 돌아갔으면 재설정
-            if !manualActive || (tick % 5 == 0 && hasModeKey && fans.contains { !$0.manual }) { setManual(true) }
+            // F*Md가 없는 구형 Intel(FS!)은 수동 여부를 읽을 수 없으므로 30초마다 다시 걸어 둠
+            if !manualActive || (tick % 5 == 0 && hasModeKey && fans.contains { !$0.manual })
+                || (!hasModeKey && tick % 30 == 0) { setManual(true) }
             for (i, f) in fans.enumerated() {
                 // 초당 최대 상승폭 25%, 하강폭 4% (천천히)
                 let next = FanRamp.next(current: current[i], demand: demand, min: f.min, max: f.max)
@@ -237,6 +253,7 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
         print("종료 신호 \(sig): 시스템 자동 제어로 복구")
         controller.setManual(false)
         ChargeControl.restoreDefaults()
+        if let t = controller.appliedTurbo, t != .system { Controller.releaseTurbo() }
         exit(0)
     }
     s.resume()
