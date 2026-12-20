@@ -43,6 +43,15 @@ struct ConfigTests {
         #expect(b.sailing == expected)
     }
 
+    @Test func removedTurboOptionReadsAsLeaveAlone() throws {
+        // "Turbo off on battery only" was removed; old config files must still load.
+        let c = try decode(FanConfig.self, #"{"mode":"silent","turbo":"offOnBattery","battery":{"limit":70}}"#)
+        #expect(c.turbo == .system)
+        #expect(c.mode == .silent)          // the rest of the config is kept
+        #expect(c.battery.limit == 70)
+        #expect(TurboMode.allCases == [.system, .on, .off])
+    }
+
     @Test func unknownModeIsRejected() {
         // The daemon then keeps its previous config instead of guessing.
         #expect(throws: (any Error).self) { try decode(FanConfig.self, #"{"mode":"turbo-max"}"#) }
@@ -53,7 +62,7 @@ struct ConfigTests {
         c.mode = .fixed
         c.fixedPercent = 0.35
         c.boost = true
-        c.turbo = .offOnBattery
+        c.turbo = .off
         c.battery.limit = 65
         c.battery.sailing = 3
         c.battery.dischargeToLimit = true

@@ -40,7 +40,7 @@ struct MenuView: View {
 
             Divider()
             HStack(spacing: 4) {
-                Label("터보", systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                Label("터보", systemImage: "bolt.fill").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
                 ForEach(TurboMode.allCases) { t in
                     Button { model.config.turbo = t } label: { Text(t.shortTitle).lineLimit(1).fixedSize().frame(maxWidth: .infinity) }
                         .buttonStyle(.bordered).controlSize(.small)
@@ -48,7 +48,7 @@ struct MenuView: View {
                 }
             }
             HStack(spacing: 4) {
-                Label("팬", systemImage: "fan").font(.caption).foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                Label("팬", systemImage: "fan").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
                 ForEach([FanMode.system, .silent, .smart, .work, .performance]) { m in
                     Button { model.config.mode = m } label: { Text(m == .system ? "자동" : m.title).lineLimit(1).fixedSize().frame(maxWidth: .infinity) }
                         .buttonStyle(.bordered).controlSize(.small)
@@ -56,6 +56,7 @@ struct MenuView: View {
                         .disabled(model.fans.isEmpty)
                 }
             }
+            if model.battery.present { chargeLimitRow }
             if let d = model.daemon, model.daemonAlive {
                 Text(statusLine(d)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             } else {
@@ -76,6 +77,29 @@ struct MenuView: View {
         }
         .padding(12)
         .frame(width: 430)
+    }
+
+    private let labelWidth: CGFloat = 58
+
+    /// 충전 한도: 켜고 끄기 + 50~100% (5% 단위). 대시보드의 배터리 설정과 같은 값.
+    private var chargeLimitRow: some View {
+        let unsupported = model.daemonAlive && model.daemon?.battery?.method == "none"
+        let enabled = model.config.battery.limitEnabled && !unsupported
+        return HStack(spacing: 6) {
+            Label("충전", systemImage: "battery.75").font(.caption).foregroundStyle(.secondary).frame(width: labelWidth, alignment: .leading)
+            Toggle("충전 한도", isOn: $model.config.battery.limitEnabled)
+                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                .disabled(unsupported)
+            Slider(value: Binding(get: { Double(model.config.battery.limit) },
+                                  set: { model.config.battery.limit = Int($0) }), in: 50...100, step: 5)
+                .controlSize(.small)
+                .disabled(!enabled)
+            Text(enabled ? "\(model.config.battery.limit)%" : "끔")
+                .font(.caption).monospacedDigit().frame(width: 36, alignment: .trailing)
+                .foregroundStyle(enabled ? .primary : .secondary)
+        }
+        .help(unsupported ? "이 Mac은 충전 제어를 지원하지 않습니다."
+                          : "충전 한도: 배터리가 이 비율에 닿으면 충전을 멈추고 전원으로만 동작합니다. 한도보다 \(model.config.battery.sailing)% 낮아지면 다시 충전합니다.")
     }
 
     func statusLine(_ d: DaemonStatus) -> String {

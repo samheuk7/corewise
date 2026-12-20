@@ -79,9 +79,6 @@ final class Controller {
             switch mode {
             case .on: _ = Controller.pmset(["-a", "lowpowermode", "0"])
             case .off: _ = Controller.pmset(["-a", "lowpowermode", "1"])
-            case .offOnBattery:
-                _ = Controller.pmset(["-b", "lowpowermode", "1"])
-                _ = Controller.pmset(["-c", "lowpowermode", "0"])
             case .system:
                 // "건드리지 않음"으로 돌아오면 Corewise가 켠 저전력 모드를 되돌림
                 if let prev = appliedTurbo, prev != .system { Controller.releaseTurbo() }

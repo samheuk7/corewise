@@ -48,14 +48,13 @@ struct FanConfig: Codable, Equatable {
 
 /// 터보 부스트 제어 (macOS 저전력 모드로 CPU 최대 클럭 제한)
 enum TurboMode: String, Codable, CaseIterable, Identifiable {
-    case system, on, off, offOnBattery
+    case system, on, off
     var id: String { rawValue }
     var title: String {
         switch self {
         case .system: return "건드리지 않음"
         case .on: return "터보 켜기"
         case .off: return "터보 끄기"
-        case .offOnBattery: return "배터리에서만 끄기"
         }
     }
     var shortTitle: String {
@@ -63,8 +62,14 @@ enum TurboMode: String, Codable, CaseIterable, Identifiable {
         case .system: return "자동"
         case .on: return "켜기"
         case .off: return "끄기"
-        case .offOnBattery: return "배터리만 끄기"
         }
+    }
+
+    /// 없어진 값(예: 예전 "offOnBattery")은 오류 대신 "건드리지 않음"으로 읽음.
+    /// 오류가 나면 앱이 설정 전체를 기본값으로 덮어쓰기 때문.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TurboMode(rawValue: raw) ?? .system
     }
 }
 
