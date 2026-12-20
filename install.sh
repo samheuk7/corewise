@@ -5,14 +5,6 @@ cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] || { echo "sudo ./install.sh 로 실행하세요"; exit 1; }
 [ -x build/corewised ] || { echo "먼저 ./build.sh 실행"; exit 1; }
 launchctl bootout system/local.corewise.daemon 2>/dev/null || true
-# 이전 이름(FanPilot) 설치본 정리 — 설정은 새 위치로 이전
-if [ -e /Library/LaunchDaemons/local.fanpilot.daemon.plist ] || [ -d /Applications/FanPilot.app ]; then
-  pkill -x FanPilot 2>/dev/null || true
-  launchctl bootout system/local.fanpilot.daemon 2>/dev/null || true
-  rm -f /Library/LaunchDaemons/local.fanpilot.daemon.plist /Library/PrivilegedHelperTools/fanpilotd
-  rm -rf /Applications/FanPilot.app "/Library/Application Support/FanPilot"
-  echo "이전 FanPilot 설치본을 제거했습니다."
-fi
 # 설정 폴더: root 소유, admin 그룹만 쓰기 (데몬이 root로 읽으므로 아무나 쓸 수 있으면 안 됨)
 CFG_DIR=/Users/Shared/Corewise
 CFG=$CFG_DIR/config.json
@@ -24,9 +16,6 @@ chown root:admin "$CFG_DIR" && chmod 775 "$CFG_DIR"   # 이전 버전(777)으로
 # 링크이거나 하드 링크가 걸린 설정 파일은 믿지 않고 지움 (기본값으로 다시 만들어짐)
 if [ -L "$CFG" ] || { [ -e "$CFG" ] && { [ ! -f "$CFG" ] || [ "$(stat -f %l "$CFG")" != 1 ]; }; }; then
   rm -rf "$CFG"
-fi
-if [ -f /Users/Shared/FanPilot/config.json ] && [ ! -L /Users/Shared/FanPilot/config.json ] && [ ! -e "$CFG" ]; then
-  cp /Users/Shared/FanPilot/config.json "$CFG"
 fi
 if [ -f "$CFG" ]; then chgrp admin "$CFG" && chmod 664 "$CFG"; fi
 install -d -m 755 /Library/PrivilegedHelperTools
