@@ -34,4 +34,21 @@ enum ChargePolicy {
         }
         return ChargeDecision(allow: allow, discharge: discharge, heatPaused: heatPaused, reason: reason)
     }
+
+    /// SMC 충전 키를 (다시) 써야 하는지.
+    /// 잠자기 복귀 등으로 macOS·펌웨어가 키를 되돌리면 막아 둔 충전이 다시 시작되므로, 막혀 있어야 하는데
+    /// 실제로 충전 중이면 바로, 그렇지 않아도 주기적으로 다시 씀.
+    /// - Parameters:
+    ///   - applied: 지난번에 쓴 값
+    ///   - charging: 배터리에 실제로 전류가 들어가는 중인지
+    ///   - periodic: 주기적 재확인 시점인지 (약 1분마다)
+    static func shouldWriteCharging(allow: Bool, applied: Bool, charging: Bool, firstRun: Bool, periodic: Bool) -> Bool {
+        if firstRun || allow != applied { return true }
+        return !allow && (charging || periodic)
+    }
+
+    /// 강제 방전 키를 (다시) 써야 하는지. 방전 중이어야 할 때는 주기적으로 다시 씀.
+    static func shouldWriteDischarge(discharge: Bool, applied: Bool, periodic: Bool) -> Bool {
+        discharge != applied || (discharge && periodic)
+    }
 }

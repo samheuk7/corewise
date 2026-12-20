@@ -16,6 +16,26 @@ enum FanRamp {
     }
 }
 
+/// 센서 값이 잠깐 안 읽혀도(SMC 일시 오류) 곧바로 시스템 제어로 넘기지 않도록 마지막 값을 몇 초 유지.
+/// 그래야 팬 제어가 한 번의 읽기 실패로 껐다 켜지며 소음이 출렁이지 않음.
+struct SensorHold {
+    static let maxMisses = 5   // 1초마다 읽으므로 약 5초
+    private(set) var value: Double?
+    private(set) var misses = 0
+
+    /// 새 읽기를 반영한 평활 온도. 읽기가 maxMisses번 넘게 연속으로 실패하면 nil.
+    mutating func update(_ reading: Double?) -> Double? {
+        if let reading {
+            misses = 0
+            value = TempSmoothing.ema(value, reading)
+        } else if value != nil {
+            misses += 1
+            if misses > SensorHold.maxMisses { value = nil; misses = 0 }
+        }
+        return value
+    }
+}
+
 /// 온도 평활: 상승엔 빠르게(60%), 하강엔 천천히(15%) 따라감.
 enum TempSmoothing {
     static func ema(_ old: Double?, _ new: Double?) -> Double? {

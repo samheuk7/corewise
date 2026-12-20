@@ -140,7 +140,7 @@ struct CPUPage: View {
             Row(label: "칩", value: Machine.chip)
             if let t = model.cpuTemp { Row(label: "온도", value: String(format: "%.1f°C", t)) }
         }
-        TurboCard(model: model)
+        if Machine.supportsTurbo { TurboCard(model: model) }
         Card(title: "코어별 사용률 (\(model.cpu.cores.count)개)") {
             let cols = [GridItem(.adaptive(minimum: 120), spacing: 10)]
             LazyVGrid(columns: cols, alignment: .leading, spacing: 8) {

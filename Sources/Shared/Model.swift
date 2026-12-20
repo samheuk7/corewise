@@ -46,16 +46,15 @@ struct FanConfig: Codable, Equatable {
     }
 }
 
-/// 터보 부스트 제어 (macOS 저전력 모드로 CPU 최대 클럭 제한)
+/// 터보 부스트 제어 (Intel 전용: DisableTurboBoost 커널 확장으로 CPU MSR 0x1A0의 터보 비트를 끔. 저전력 모드는 건드리지 않음)
 enum TurboMode: String, Codable, CaseIterable, Identifiable {
-    case system, on, off, offOnBattery
+    case system, on, off
     var id: String { rawValue }
     var title: String {
         switch self {
         case .system: return "건드리지 않음"
         case .on: return "터보 켜기"
         case .off: return "터보 끄기"
-        case .offOnBattery: return "배터리에서만 끄기"
         }
     }
     var shortTitle: String {
@@ -63,12 +62,33 @@ enum TurboMode: String, Codable, CaseIterable, Identifiable {
         case .system: return "자동"
         case .on: return "켜기"
         case .off: return "끄기"
-        case .offOnBattery: return "배터리만 끄기"
         }
+    }
+
+    /// 터보를 꺼 둬야 하는지 (true = 꺼짐, false = 켜짐, nil = 건드리지 않음)
+    var wantsTurboOff: Bool? {
+        switch self {
+        case .system: return nil
+        case .on: return false
+        case .off: return true
+        }
+    }
+
+    /// 없어진 값(예: 예전 "offOnBattery")은 오류 대신 "건드리지 않음"으로 읽음.
+    /// 오류가 나면 앱이 설정 전체를 기본값으로 덮어쓰기 때문.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TurboMode(rawValue: raw) ?? .system
     }
 }
 
-struct TurboStatus: Codable { var lowPowerAC: Bool?; var lowPowerBattery: Bool? }
+struct TurboStatus: Codable {
+    /// 커널 확장을 쓸 수 있는지 (Intel + kext 설치됨)
+    var available: Bool?
+    /// true = 터보 꺼짐(제한), false = 터보 사용
+    var limited: Bool?
+    var message: String?
+}
 
 struct BatteryConfig: Codable, Equatable {
     /// 과충전 방지: 충전 상한 유지

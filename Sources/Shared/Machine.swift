@@ -33,6 +33,8 @@ enum Machine {
     /// 칩별 쓰로틀링 특성 차이를 반영한 커브 온도 보정치(°C)
     static var curveOffset: Double { isAppleSilicon ? 8 : 0 }
     static var emergencyTemp: Double { isAppleSilicon ? 105 : 97 }
+    /// 터보 부스트는 Intel CPU 기능. Apple Silicon에서는 터보 제어(저전력 모드 전환)를 하지 않음.
+    static var supportsTurbo: Bool { !isAppleSilicon }
 
     static var summary: String { "\(modelID) · \(chip)" }
 }
