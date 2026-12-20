@@ -3,3 +3,4 @@ build/
 Resources/AppIcon.iconset/
 .build/
 .swiftpm/
+a.out

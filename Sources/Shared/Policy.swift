@@ -23,14 +23,25 @@ struct Curve {
 enum Policy {
     static var emergencyTemp: Double { Machine.emergencyTemp }
 
+    /// 긴급 냉각 여부. 평활 온도(EMA)와 이번 측정의 원시 온도 중 하나라도 기준에 닿으면 true.
+    /// EMA는 급상승 시 한 박자 늦을 수 있어 원시값도 함께 본다.
+    static func isEmergency(cpu: Double?, gpu: Double?, rawCPU: Double? = nil, rawGPU: Double? = nil,
+                            threshold: Double) -> Bool {
+        [cpu, gpu, rawCPU, rawGPU].contains { ($0 ?? 0) >= threshold }
+    }
+
     /// nil = 시스템 자동에 맡김
+    /// `rawCPU`·`rawGPU`: 이번 측정의 원시 온도 (긴급 판단에만 사용)
     /// `curveOffset`·`emergencyTemp`는 기본값으로 이 Mac의 값을 쓰며, 테스트에서만 직접 지정합니다.
     static func demand(config: FanConfig, cpu: Double?, gpu: Double?, load: Double,
+                       rawCPU: Double? = nil, rawGPU: Double? = nil,
                        curveOffset off: Double = Machine.curveOffset,
                        emergencyTemp emergency: Double = Machine.emergencyTemp) -> (Double?, String) {
         if config.mode == .system { return (nil, "시스템") }
         // 긴급 냉각은 고정·최대 모드보다 먼저 확인 (고정 0%에서도 과열 시 최대 출력)
-        if (cpu ?? 0) >= emergency || (gpu ?? 0) >= emergency { return (1, "긴급 냉각") }
+        if isEmergency(cpu: cpu, gpu: gpu, rawCPU: rawCPU, rawGPU: rawGPU, threshold: emergency) {
+            return (1, "긴급 냉각")
+        }
         if config.mode == .max { return (1, "최대") }
         // 고정 모드도 온도를 못 읽으면 과열을 감지할 수 없으므로 시스템 제어에 맡김
         guard let cpu else { return (nil, "센서 없음 → 시스템") }

@@ -266,7 +266,8 @@ final class Controller {
         gpuEMA = gpuHold.update(gpu)
         loadEMA += (load.sample() - loadEMA) * 0.3
 
-        let (demand, curveName) = Policy.demand(config: config, cpu: cpuEMA, gpu: gpuEMA, load: loadEMA)
+        let (demand, curveName) = Policy.demand(config: config, cpu: cpuEMA, gpu: gpuEMA, load: loadEMA,
+                                                 rawCPU: cpu, rawGPU: gpu)
         var message: String?
 
         if fanCount == 0 {
