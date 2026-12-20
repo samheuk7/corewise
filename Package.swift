@@ -19,7 +19,7 @@ let coreSources = [
 
 let package = Package(
     name: "CorewiseCore",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     targets: [
         .target(
             name: "CorewiseCore",

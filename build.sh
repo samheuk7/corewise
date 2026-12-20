@@ -13,7 +13,7 @@ export TMPDIR=${TMPDIR:-/tmp}
 APP=$OUT/Corewise.app
 rm -rf $APP; mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
 for A in "${ARCHS[@]}"; do
-  T=$A-apple-macos14.0
+  T=$A-apple-macos15.0
   $TC/clang -c -O2 -isysroot $SDK -target $T Sources/CSMC/smc.c -o $OUT/obj/smc-$A.o
   $TC/clang -c -O2 -isysroot $SDK -target $T Sources/CSMC/ddc.c -o $OUT/obj/ddc-$A.o
   SW=( -sdk $SDK -target $T -O -swift-version 5 -I Sources/CSMC -module-cache-path $OUT/mc-$A )

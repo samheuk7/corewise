@@ -4,7 +4,7 @@
 
 > **[💖 개발자 후원 (GitHub Sponsors)](https://github.com/sponsors/samheuk7)** · **[☕ Buy Me a Coffee](https://buymeacoffee.com/sanbeom)**
 
-모든 Mac(Intel · T2 · Apple Silicon)용 성능·사용량 통합 메뉴바 앱. Universal 바이너리(arm64 + x86_64), macOS 14 이상.
+모든 Mac(Intel · T2 · Apple Silicon)용 성능·사용량 통합 메뉴바 앱. Universal 바이너리(arm64 + x86_64), macOS 15 이상.
 
 ## 개발 배경
 기존의 터보 부스트 제어 앱과 팬 제어 앱, 그리고 macOS 메뉴바 시스템 모니터 [Stats](https://github.com/exelban/stats)의 아이디어를 참고해 직접 개발했습니다. 다른 앱의 소스 코드는 가져오지 않았습니다.
