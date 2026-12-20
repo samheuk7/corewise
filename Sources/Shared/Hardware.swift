@@ -115,7 +115,7 @@ enum Sensors {
     static func discover() -> [(key: String, name: String, group: SensorGroup)] {
         lock.lock(); defer { lock.unlock() }
         if let c = cache,
-           !needsRediscovery(hasCPU: c.contains { $0.group == .cpu }, age: Date().timeIntervalSince(discoveredAt)) {
+           !needsRediscovery(hasCPU: c.contains(where: { $0.group == .cpu }), age: Date().timeIntervalSince(discoveredAt)) {
             return c
         }
         var out: [(String, String, SensorGroup)] = []

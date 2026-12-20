@@ -55,13 +55,13 @@ final class AppModel: ObservableObject {
     var maxFanRPM: Double? { fans.map(\.actual).max() }
 
     init() {
+        var loaded = FanConfig()
         if let d = try? Data(contentsOf: Paths.config), let c = try? JSON.dec.decode(FanConfig.self, from: d) {
-            config = c
-        } else {
-            config = FanConfig()
+            loaded = c
         }
         // Apple Silicon에는 터보 제어가 없으므로 예전에 저장한 터보 설정은 "건드리지 않음"으로 정리
-        if !Machine.supportsTurbo, config.turbo != .system { config.turbo = .system }
+        if !Machine.supportsTurbo, loaded.turbo != .system { loaded.turbo = .system }
+        config = loaded
         boostApps = UserDefaults.standard.stringArray(forKey: "boostApps") ?? Self.defaultBoostApps
         do { try SMC.shared.open() } catch { smcError = "\(error)" }
         saveConfig()
