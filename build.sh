@@ -7,6 +7,11 @@ TC=$DEV/Toolchains/XcodeDefault.xctoolchain/usr/bin
 SDK=$DEV/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
 ARCHS=(arm64 x86_64)
 OUT=build
+# The Swift module cache remembers the folder path it was built from. The same folder reached with
+# different letter case (~/Developer/corewise vs Corewise) makes clang see each module twice and the
+# compiler crashes (signal 11), so start a fresh cache when the path changes.
+mkdir -p $OUT
+if [ "$(cat $OUT/.mc-path 2>/dev/null)" != "$PWD" ]; then rm -rf $OUT/mc-*; echo "$PWD" > $OUT/.mc-path; fi
 mkdir -p $OUT/obj
 export TMPDIR=${TMPDIR:-/tmp}
 
