@@ -78,6 +78,7 @@ push와 pull request마다 GitHub Actions가 빌드와 테스트를 실행합니
 ## 주의 및 면책
 - 팬·충전 제어는 Apple이 공개하지 않은 SMC 키(`Ftst`, `F*Md`, `F*Tg`, `CHTE`, `CHIE` 등)를 씁니다. 기종이나 macOS 업데이트에 따라 동작이 달라지거나 멈출 수 있습니다.
 - 어떤 팬 모드에서도 CPU·GPU 온도가 긴급 기준(Intel 97°C / Apple Silicon 105°C)에 닿으면 팬을 최대로 돌립니다.
+- **Apple Silicon 팬·충전 제어는 아직 실험 단계라 기본으로 꺼져 있습니다.** 실제 Apple Silicon Mac에서 시험하지 않은 SMC 쓰기이기 때문입니다. 꺼져 있을 때는 온도·팬·배터리를 보여 주기만 하고, 팬과 충전은 macOS 자동 제어가 맡습니다. 직접 시험하려면 `sudo touch "/Library/Application Support/Corewise/apple-silicon-writes"`로 켜고, 끄려면 그 파일을 지우세요.
 - 이 소프트웨어는 MIT 라이선스에 따라 "있는 그대로" 제공되며 어떤 보증도 하지 않습니다. 사용으로 생긴 과열, 배터리, 하드웨어 문제나 데이터 손실에 대해 개발자는 책임지지 않으니 본인 판단으로 사용하세요.
 - Apple, Mac, macOS는 Apple Inc.의 상표이며, Corewise는 Apple과 관계없는 개인 프로젝트입니다.
 
