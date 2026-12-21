@@ -27,8 +27,20 @@ $TC/lipo -create $OUT/obj/Corewise-* -output $APP/Contents/MacOS/Corewise
 cp Resources/Info.plist $APP/Contents/Info.plist
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 # 앱이 관리자 암호 창으로 데몬을 직접 설치할 수 있게 데몬과 설치 스크립트를 함께 넣음 (서명 순서: 데몬 → 앱)
-codesign --force --sign - $OUT/corewised >/dev/null 2>&1 || true
+# 서명 인증서: 키체인의 Developer ID / Apple Development 인증서가 있으면 그걸로 서명한다.
+# 임시 서명(ad-hoc)은 빌드마다 서명이 바뀌어 macOS가 폴더·알림 등 권한을 다시 묻는다.
+# SIGN_IDENTITY=- 로 임시 서명을 강제할 수 있다. (CI에는 인증서가 없어 임시 서명)
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ]; then
+  for CANDIDATE in "Developer ID Application:" "Apple Development:"; do
+    SIGN_IDENTITY="$( (security find-identity -v -p codesigning 2>/dev/null || true) | awk -F'"' -v pat="$CANDIDATE" '$2 ~ pat && !found { print $2; found = 1 }' || true)"
+    if [ -n "$SIGN_IDENTITY" ]; then break; fi
+  done
+fi
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+codesign --force --sign "$SIGN_IDENTITY" $OUT/corewised >/dev/null 2>&1 || true
 cp $OUT/corewised $APP/Contents/Resources/corewised
 cp Resources/local.corewise.daemon.plist Resources/install-daemon.sh $APP/Contents/Resources/
-codesign --force --sign - $APP >/dev/null 2>&1 || true
+codesign --force --sign "$SIGN_IDENTITY" $APP >/dev/null 2>&1 || true
+[ "$SIGN_IDENTITY" = "-" ] && echo "서명: 임시(ad-hoc)" || echo "서명: $SIGN_IDENTITY"
 echo "빌드 완료 (Universal: arm64 + x86_64): $APP, $OUT/corewised"

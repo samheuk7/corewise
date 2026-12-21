@@ -37,4 +37,14 @@ enum Machine {
     static var supportsTurbo: Bool { !isAppleSilicon }
 
     static var summary: String { "\(modelID) · \(chip)" }
+
+    /// 팬·충전 SMC 쓰기를 해도 되는지. Apple Silicon의 팬(Ftst/F*Md)·충전(CHTE/CH0B) 쓰기는 아직 실제
+    /// 기기에서 시험하지 않았으므로 기본은 꺼 두고 모니터링만 한다. 직접 시험할 사람만 켠다:
+    ///   sudo touch "/Library/Application Support/Corewise/apple-silicon-writes"
+    /// (Intel Mac은 항상 허용. 비상 온도 보호는 쓰기를 하지 않을 때 macOS 자동 제어가 맡는다.)
+    static func smcWritesAllowed(appleSilicon: Bool, optedIn: Bool) -> Bool { !appleSilicon || optedIn }
+    static let appleSiliconOptIn = "/Library/Application Support/Corewise/apple-silicon-writes"
+    static var smcWritesAllowed: Bool {
+        smcWritesAllowed(appleSilicon: isAppleSilicon, optedIn: FileManager.default.fileExists(atPath: appleSiliconOptIn))
+    }
 }

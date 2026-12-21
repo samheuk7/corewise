@@ -171,6 +171,11 @@ final class Controller {
                                                  reason: b.present ? "이 Mac은 충전 제어 미지원" : "배터리 없음")
             return
         }
+        guard writesAllowed else {
+            batteryStatus = BatteryControlStatus(method: chargeMethod.rawValue, chargingAllowed: true, discharging: false,
+                                                 reason: Controller.appleSiliconNotice)
+            return
+        }
         let decision = ChargePolicy.decide(percent: b.percent, pluggedIn: b.pluggedIn, temperature: b.temperature,
                                            config: cfg, chargingAllowed: chargingAllowed, heatPaused: heatPaused,
                                            canDischarge: ChargeControl.canDischarge)
@@ -233,8 +238,14 @@ final class Controller {
         config = c
     }
 
+    /// Apple Silicon: 팬·충전 쓰기는 직접 켠 경우에만 (Machine.smcWritesAllowed). 5초마다 다시 확인.
+    var writesAllowed = Machine.smcWritesAllowed
+    static let appleSiliconNotice = "Apple Silicon 팬·충전 제어는 아직 실험 단계라 꺼져 있어요 (모니터링만, macOS 자동 제어)"
+
     func setManual(_ on: Bool) {
         guard fanCount > 0 else { manualActive = false; return }
+        // 쓰기가 꺼진 Mac에서는 아무것도 쓰지 않음 (자동 모드로 되돌리는 쓰기도 할 필요 없음)
+        guard writesAllowed || manualActive else { manualActive = false; return }
         // Apple Silicon(M1~M3 등)은 Ftst=1로 잠금 해제해야 F*Md 쓰기가 받아들여짐
         if hasTestKey && on { try? SMC.shared.write("Ftst", 1); usleep(200_000) }
         if hasModeKey {
@@ -255,6 +266,11 @@ final class Controller {
     func step() {
         tick += 1
         loadConfig()
+        if tick % 5 == 0 {
+            let allowed = Machine.smcWritesAllowed
+            if allowed != writesAllowed { print("SMC 쓰기 \(allowed ? "켬" : "끔") (Apple Silicon 실험 설정)") }
+            writesAllowed = allowed
+        }
         if tick % 5 == 1 { batteryStep() }
         // 터보: 설정이 바뀌면 즉시, 아니면 5초마다 상태 확인(배터리/전원 전환 반영)
         if tick % 5 == 3 || config.turbo != appliedTurbo { turboStep() }
@@ -272,6 +288,9 @@ final class Controller {
 
         if fanCount == 0 {
             message = "팬이 없는 기기입니다 (모니터링만 가능)"
+        } else if !writesAllowed {
+            message = Controller.appleSiliconNotice
+            if manualActive { setManual(false) }
         } else if let demand {
             let fans = Fans.readAll()
             if current.count != fans.count { current = fans.map(\.actual) }
@@ -309,7 +328,7 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
     s.setEventHandler {
         print("종료 신호 \(sig): 시스템 자동 제어로 복구")
         controller.setManual(false)
-        ChargeControl.restoreDefaults()
+        if controller.writesAllowed { ChargeControl.restoreDefaults() }
         exit(0)
     }
     s.resume()
