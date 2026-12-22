@@ -46,6 +46,10 @@ final class MenuBarHider: NSObject, ObservableObject {
     @Published var alwaysHiddenEnabled = d.object(forKey: "hider.always") as? Bool ?? true {
         didSet { Self.d.set(alwaysHiddenEnabled, forKey: "hider.always"); if enabled { reinstall() } }
     }
+    /// 펼칠 때 항상 숨김 구역까지 함께 보여 줌 (끄면 ⌥클릭할 때만 보임)
+    @Published var revealAlwaysOnExpand = d.object(forKey: "hider.revealAlways") as? Bool ?? true {
+        didSet { Self.d.set(revealAlwaysOnExpand, forKey: "hider.revealAlways"); if toggle != nil, state != .hidden { apply(.shown, "setting") } }
+    }
     @Published var showOnHover = d.object(forKey: "hider.hoverReveal") as? Bool ?? true {
         didSet { Self.d.set(showOnHover, forKey: "hider.hoverReveal") }
     }
@@ -171,7 +175,9 @@ final class MenuBarHider: NSObject, ObservableObject {
         else { try? Data(line.utf8).write(to: url) }
     }
 
-    func apply(_ s: State, _ why: String = "") {
+    func apply(_ requested: State, _ why: String = "") {
+        // 펼치기는 설정에 따라 항상 숨김까지 모두 보여 줌
+        let s: State = requested == .shown && revealAlwaysOnExpand && sepAlways != nil ? .showAll : requested
         if s != .hidden { revealedByHover = (why == "hover") } else { revealedByHover = false }
         let fr = { (i: NSStatusItem?) in i?.button?.window.map { "\(Int($0.frame.minX))..\(Int($0.frame.maxX))" } ?? "-" }
         MenuBarHider.log("apply \(s) from \(state) why=\(why) toggle=\(fr(toggle)) sepA=\(fr(sepHidden)) sepB=\(fr(sepAlways)) valid=\(orderIsValid)")

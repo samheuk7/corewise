@@ -92,12 +92,17 @@ struct HiderCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("| 막대 오른쪽: 항상 보임", systemImage: "eye")
                 Label("실선 왼쪽: 숨김 — 펼치면 보임", systemImage: "eye.slash")
-                if hider.alwaysHiddenEnabled { Label("점선 왼쪽: 항상 숨김 — ⌥클릭(또는 우클릭)할 때만 보임", systemImage: "lock") }
+                if hider.alwaysHiddenEnabled {
+                    Label(hider.revealAlwaysOnExpand ? "점선 왼쪽: 항상 숨김 — 펼칠 때 함께 보임" : "점선 왼쪽: 항상 숨김 — ⌥클릭(또는 우클릭)할 때만 보임",
+                          systemImage: "lock")
+                }
             }
             .font(.caption)
 
             Group {
                 Toggle("항상 숨김 구역 사용", isOn: $hider.alwaysHiddenEnabled)
+                Toggle("펼칠 때 항상 숨김 아이콘도 함께 보이기", isOn: $hider.revealAlwaysOnExpand)
+                    .disabled(!hider.alwaysHiddenEnabled)
                 Divider()
                 Text("펼치는 방법").font(.subheadline.weight(.semibold))
                 Toggle("| 막대나 아이콘 옆 빈 공간에 마우스 올리기", isOn: $hider.showOnHover)
