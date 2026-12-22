@@ -46,7 +46,7 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 ## 설치
 
 ### GitHub Releases에서 받기
-지금은 **베타**입니다. 팬·충전을 직접 제어하는 앱이라 실제로 확인한 기종은 많지 않습니다(MacBookPro16,4 Intel에서 확인). 다른 기종에서 써 보셨다면 결과를 [Issues › 기종 확인 · 버그 신고](https://github.com/samheuk7/corewise/issues/new/choose)로 알려 주세요.
+지금은 **베타**입니다. 팬·충전을 직접 제어하는 앱이라 실제로 확인한 기종은 많지 않습니다(MacBookPro16,4 Intel에서 확인). 다른 기종에서 써 보셨다면 결과를 [Issues > 기종 확인 · 버그 신고](https://github.com/samheuk7/corewise/issues/new/choose)로 알려 주세요.
 
 1. [Releases](https://github.com/samheuk7/corewise/releases)에서 `Corewise-버전.pkg`를 받습니다. Intel Mac과 Apple Silicon Mac 모두 같은 파일이며, 설치기가 Mac 종류를 알아서 맞춥니다. (Apple Silicon에서는 설치기가 "팬·충전 제어가 꺼진 채로 시작합니다"라고 미리 알려 줍니다.)
 2. 받은 `.pkg`를 열고 안내대로 진행한 뒤 Mac 관리자 암호를 입력하면, 앱이 `응용 프로그램` 폴더에 설치되고 팬·충전 제어 데몬도 함께 설치된 뒤 Corewise가 열립니다. 터미널을 쓰지 않아도 됩니다.
