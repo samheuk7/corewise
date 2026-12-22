@@ -104,5 +104,5 @@ push와 pull request마다 GitHub Actions가 빌드와 테스트를 실행합니
 
 - **개발자**: 김태범 (TaeBeom Kim)
 - **문의 및 기능 요청**: [GitHub Issues](https://github.com/samheuk7/corewise/issues)
-- **후원하기**: [💖 GitHub Sponsors (samheuk7)](https://github.com/sponsors/samheuk7) · [☕ Buy Me a Coffee (sanbeom)](https://buymeacoffee.com/sanbeom) — 다양한 Mac 기종 대응과 지속적인 기능 개선에 큰 힘이 됩니다. *(앱 내 **설정 > 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.)*
+- **후원하기**: [💖 GitHub Sponsors (samheuk7)](https://github.com/sponsors/samheuk7) · [☕ Buy Me a Coffee (sanbeom)](https://buymeacoffee.com/sanbeom) — 다양한 Mac 기종 대응과 지속적인 기능 개선에 큰 힘이 됩니다. 후원금은 **Apple Developer Program 연간 멤버십($99/년)** 충당에도 사용합니다. 이 멤버십으로 macOS 앱 코드 서명·공증(notarization)을 진행해 보안 경고 없이 안전하게 설치할 수 있도록 지원하고, 향후 플랫폼 배포에도 활용할 예정입니다. *(앱 내 **설정 > 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.)*
 - **라이선스**: [MIT License](LICENSE) — 저작권 표시와 라이선스 문구를 남기면 누구나 자유롭게 사용·수정·배포할 수 있습니다.
