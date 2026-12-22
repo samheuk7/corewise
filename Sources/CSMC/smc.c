@@ -53,13 +53,32 @@ static int keyinfo(uint32_t key, keyinfo_t *info) {
     return 0;
 }
 
+/* 키 정보(자료형·크기)는 바뀌지 않으므로 한 번 물어본 키는 기억해 둠.
+   읽기·쓰기마다 SMC에 두 번(키 정보 + 값) 묻던 것을 한 번으로 줄임. 호출하는 쪽(SMC.swift)이 잠금을 잡음. */
+#define KI_CACHE 512
+static struct { uint32_t key; keyinfo_t info; } ki_cache[KI_CACHE];
+
+static int keyinfo_cached(uint32_t key, keyinfo_t *info) {
+    uint32_t h = (key * 2654435761u) & (KI_CACHE - 1);
+    for (uint32_t i = 0; i < KI_CACHE; i++) {
+        uint32_t j = (h + i) & (KI_CACHE - 1);
+        if (ki_cache[j].key == key) { *info = ki_cache[j].info; return 0; }
+        if (ki_cache[j].key == 0) {
+            int r = keyinfo(key, info);
+            if (r == 0 && key != 0) { ki_cache[j].key = key; ki_cache[j].info = *info; }
+            return r;
+        }
+    }
+    return keyinfo(key, info);   /* 가득 차면 캐시 없이 */
+}
+
 int smc_read(const char *key, smc_val_t *val) {
     if (smc_open() != 0) return -1;
     memset(val, 0, sizeof(*val));
     strncpy(val->key, key, 4);
     uint32_t k = k2u(key);
     keyinfo_t info;
-    int r = keyinfo(k, &info);
+    int r = keyinfo_cached(k, &info);
     if (r) return r;
     smc_param_t in = {0}, out = {0};
     in.key = k; in.keyInfo.dataSize = info.dataSize; in.data8 = SMC_CMD_READ_BYTES;
@@ -76,7 +95,7 @@ int smc_write(const char *key, const uint8_t *bytes, uint32_t size) {
     if (smc_open() != 0) return -1;
     uint32_t k = k2u(key);
     keyinfo_t info;
-    int r = keyinfo(k, &info);
+    int r = keyinfo_cached(k, &info);
     if (r) return r;
     if (info.dataSize != size) return -2;
     smc_param_t in = {0}, out = {0};

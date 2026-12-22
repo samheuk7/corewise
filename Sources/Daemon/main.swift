@@ -63,8 +63,24 @@ enum TurboKext {
         return (p.terminationStatus, String(decoding: out, as: UTF8.self), String(decoding: err, as: UTF8.self))
     }
 
-    /// 실제로 로드된 kext 목록 줄에 번들 ID가 있는지만 봄 ("Executing:" 안내 줄은 제외)
+    /// IOKit의 KextManagerCopyLoadedKextInfo: 프로세스를 띄우지 않고 로드 여부를 바로 확인 (kmutil은 무거움)
+    private typealias CopyLoadedKextInfo = @convention(c) (CFArray?, CFArray?) -> Unmanaged<CFDictionary>?
+    private static let copyLoadedKextInfo: CopyLoadedKextInfo? = {
+        guard let h = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY),
+              let s = dlsym(h, "KextManagerCopyLoadedKextInfo") else { return nil }
+        return unsafeBitCast(s, to: CopyLoadedKextInfo.self)
+    }()
+
+    /// 터보 kext가 올라가 있는지. 5초마다 부르므로 IOKit으로 확인하고, 안 될 때만 kmutil/kextstat을 실행.
     static func isLoaded() -> Bool {
+        if let f = copyLoadedKextInfo, let info = f([bundleID] as CFArray, nil)?.takeRetainedValue() {
+            return CFDictionaryGetCount(info) > 0
+        }
+        return isLoadedByTool()
+    }
+
+    /// 실제로 로드된 kext 목록 줄에 번들 ID가 있는지만 봄 ("Executing:" 안내 줄은 제외)
+    static func isLoadedByTool() -> Bool {
         let r = exists("/usr/bin/kmutil")
             ? run("/usr/bin/kmutil", ["showloaded", "--list-only", "--bundle-identifier", bundleID])
             : run("/usr/sbin/kextstat", ["-l", "-b", bundleID])
@@ -97,6 +113,7 @@ final class Controller {
     let load = CPULoad()
     var tick = 0
     var lastMessage: String?
+    var statusThrottle = StatusThrottle()
     var chargingAllowed = true
     var discharging = false
     var heatPaused = false
@@ -274,7 +291,7 @@ final class Controller {
         if tick % 5 == 1 { batteryStep() }
         // 터보: 설정이 바뀌면 즉시, 아니면 5초마다 상태 확인(배터리/전원 전환 반영)
         if tick % 5 == 3 || config.turbo != appliedTurbo { turboStep() }
-        let sensors = Sensors.readAll()
+        let sensors = Sensors.read(groups: Sensors.controlGroups)   // 팬 제어·긴급 냉각에는 CPU·GPU 온도만 필요
         let cpu = Sensors.cpuTemp(sensors)
         let gpu = Sensors.gpuTemp(sensors)
         // 온도는 상승엔 빠르게, 하강엔 천천히 반응 (팬 소음 출렁임 방지)
@@ -314,7 +331,7 @@ final class Controller {
         lastMessage = message
         let st = DaemonStatus(timestamp: Date(), mode: config.mode, effectiveCurve: curveName, cpuTemp: cpuEMA,
                               gpuTemp: gpuEMA, load: loadEMA, demand: demand, targets: current, message: message, battery: batteryStatus, turbo: turboStatus)
-        if let d = try? JSON.enc.encode(st) { try? d.write(to: Paths.status, options: .atomic) }
+        if statusThrottle.shouldWrite(st), let d = try? JSON.enc.encode(st) { try? d.write(to: Paths.status, options: .atomic) }
     }
 }
 

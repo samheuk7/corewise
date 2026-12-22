@@ -54,7 +54,7 @@ final class AppModel: ObservableObject {
     private var tick = 0
     private var wsObservers: [NSObjectProtocol] = []
 
-    var daemonAlive: Bool { daemon.map { Date().timeIntervalSince($0.timestamp) < 5 } ?? false }
+    var daemonAlive: Bool { daemon.map { Date().timeIntervalSince($0.timestamp) < StatusThrottle.aliveWindow } ?? false }
     var maxFanRPM: Double? { fans.map(\.actual).max() }
 
     init() {
@@ -89,17 +89,20 @@ final class AppModel: ObservableObject {
 
     func refresh() {
         tick += 1
-        fans = Fans.readAll()
-        sensors = Sensors.readAll()
+        // 메뉴바 창·대시보드가 닫혀 있으면 메뉴바에 보이는 값만 읽음 (프로세스 목록·전체 센서·GPU는 창에서만 보임)
+        let full = UIVisibility.anyWindowOpen
+        func bar(_ key: String, _ def: Bool) -> Bool { full || (UserDefaults.standard.object(forKey: key) as? Bool ?? def) }
+        if bar("bar.fan", true) { fans = Fans.readAll() }
+        sensors = full ? Sensors.readAll() : Sensors.read(groups: Sensors.controlGroups)
         cpuTemp = Sensors.cpuTemp(sensors)
         gpuTemp = Sensors.gpuTemp(sensors)
         cpu = cpuSampler.sample()
         memory = MemorySampler.sample()
-        gpus = GPUSampler.sample()
-        disk = diskSampler.sample()
-        network = netSampler.sample()
-        battery = BatteryInfo.read()
-        processes = procSampler.sample()
+        if bar("bar.gpu", false) { gpus = GPUSampler.sample() }
+        if bar("bar.disk", true) { disk = diskSampler.sample() }
+        if bar("bar.net", true) { network = netSampler.sample() }
+        if bar("bar.battery", false) || config.battery.topUp { battery = BatteryInfo.read() }
+        if full { processes = procSampler.sample() }
         cpuHistory.add(cpu.total); memHistory.add(memory.usedRatio)
         gpuHistory.add(gpus.map(\.utilization).max() ?? 0)
         tempHistory.add(cpuTemp ?? 0); fanHistory.add(maxFanRPM ?? 0)
@@ -150,5 +153,14 @@ final class AppModel: ObservableObject {
     func addBoostApp(url: URL) {
         guard let id = Bundle(url: url)?.bundleIdentifier, !boostApps.contains(id) else { return }
         boostApps.append(id)
+    }
+}
+
+/// Corewise 창(메뉴바 창, 대시보드, 알림 창)이 하나라도 보이는지. 메뉴바 아이콘 자체(NSStatusBarWindow)는 제외.
+/// 잘못 판단하더라도 "보임" 쪽이면 예전처럼 전부 읽을 뿐이라 안전하다.
+@MainActor
+enum UIVisibility {
+    static var anyWindowOpen: Bool {
+        NSApp.windows.contains { $0.isVisible && !$0.className.contains("StatusBar") }
     }
 }

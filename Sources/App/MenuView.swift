@@ -83,6 +83,8 @@ struct MenuView: View {
         }
         .padding(12)
         .frame(width: 430)
+        // 창이 닫혀 있는 동안 줄여 읽던 값(프로세스·전체 센서 등)을 열리자마자 채움 (창이 보이게 된 다음 차례에)
+        .onAppear { DispatchQueue.main.async { model.refresh() } }
     }
 
     private let labelWidth: CGFloat = 58

@@ -144,6 +144,39 @@ enum Paths {
     static let status = statusDir.appendingPathComponent("status.json")
 }
 
+/// 데몬 상태 파일 쓰기 조절. 앱에 보이는 값(반올림 기준)이 바뀌었거나, 살아 있음을 알릴 때만 쓴다.
+/// 매초 쓰던 것을 줄여 저장 장치 쓰기와 CPU를 아낀다. 앱은 `aliveWindow` 안에 갱신이 있으면 실행 중으로 본다.
+struct StatusThrottle {
+    /// 내용이 그대로여도 이 간격마다는 쓴다 (앱의 실행 중 판단용)
+    static let heartbeat: TimeInterval = 4
+    /// 앱이 데몬을 실행 중으로 보는 상태 파일의 최대 나이 (heartbeat + 앱 갱신 주기 2초 + 여유)
+    static let aliveWindow: TimeInterval = 10
+    private(set) var lastKey: String?
+    private(set) var lastWrite = Date.distantPast
+
+    mutating func shouldWrite(_ s: DaemonStatus, now: Date = Date()) -> Bool {
+        let k = Self.key(s)
+        guard k != lastKey || now.timeIntervalSince(lastWrite) >= Self.heartbeat else { return false }
+        lastKey = k
+        lastWrite = now
+        return true
+    }
+
+    /// 시각을 빼고, 화면에서 의미 없는 작은 흔들림은 반올림한 내용
+    static func key(_ s: DaemonStatus) -> String {
+        var c = s
+        c.timestamp = .distantPast
+        c.cpuTemp = c.cpuTemp.map { $0.rounded() }
+        c.gpuTemp = c.gpuTemp.map { $0.rounded() }
+        c.load = (c.load * 20).rounded() / 20
+        c.demand = c.demand.map { ($0 * 100).rounded() / 100 }
+        c.targets = c.targets.map { ($0 / 25).rounded() * 25 }
+        return (try? keyEncoder.encode(c)).map { String(decoding: $0, as: UTF8.self) } ?? UUID().uuidString
+    }
+
+    private static let keyEncoder: JSONEncoder = { let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return e }()
+}
+
 enum JSON {
     static let enc: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = .prettyPrinted; return e }()
     static let dec: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()

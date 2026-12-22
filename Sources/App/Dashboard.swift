@@ -445,6 +445,7 @@ final class DashboardWindow: NSObject, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        model.refresh()   // 창이 닫혀 있는 동안 줄여 읽던 값(프로세스·전체 센서 등)을 바로 채움
     }
 
     func navigate(_ p: Page) { pageState.page = p }

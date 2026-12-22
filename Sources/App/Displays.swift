@@ -87,6 +87,9 @@ final class DisplayManager: ObservableObject {
     }
 
     func syncTick() {
+        // 동기화할 외부 모니터가 없고 창도 닫혀 있으면 밝기를 읽을 필요가 없음
+        let needSync = syncEnabled && displays.contains { !$0.builtin }
+        guard needSync || UIVisibility.anyWindowOpen else { return }
         builtinBrightness = readBuiltin()
         guard syncEnabled, let b = builtinBrightness else { return }
         let target = min(1, max(0, b + syncOffset))

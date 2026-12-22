@@ -228,12 +228,9 @@ final class MenuBarHider: NSObject, ObservableObject {
     // MARK: 마우스 감시 (손쉬운 사용 권한 불필요)
 
     private func startWatching() {
-        pollTimer?.invalidate()
+        pollTimer?.invalidate(); pollTimer = nil
         // 마우스가 움직이면 바로 판단 (전역 마우스 이동 감시는 손쉬운 사용 권한이 필요 없음).
-        // 타이머는 마우스를 멈춘 채 머무르거나 벗어난 시간을 재는 용도.
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
-            Task { @MainActor in MenuBarHider.shared.tick() }
-        }
+        // 마우스를 멈춘 채 머무르거나 벗어난 시간을 재야 할 때만 짧은 타이머를 켠다 (updatePolling).
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { _ in
             Task { @MainActor in MenuBarHider.shared.tick() }
         }) { monitors.append(m) }
@@ -283,7 +280,20 @@ final class MenuBarHider: NSObject, ObservableObject {
         return p.x <= g.hiddenEdge && p.x >= g.hiddenEdge - 120
     }
 
+    /// 호버 대기·벗어남 대기 중일 때만 0.05초 타이머를 돌리고, 아니면 끈다 (평소 CPU 깨우기 방지).
+    private func updatePolling() {
+        let pending = hoverSince != nil || outsideSince != nil
+        if pending, pollTimer == nil {
+            pollTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+                Task { @MainActor in MenuBarHider.shared.tick() }
+            }
+        } else if !pending, let t = pollTimer {
+            t.invalidate(); pollTimer = nil
+        }
+    }
+
     private func tick() {
+        defer { updatePolling() }
         guard let g = geometry() else { return }
         let p = NSEvent.mouseLocation
         let inBar = inMenuBar(p, g)
@@ -296,8 +306,9 @@ final class MenuBarHider: NSObject, ObservableObject {
             outsideSince = nil
             return
         }
+        hoverSince = nil   // 다른 방법으로 펼쳐졌으면 호버 대기는 끝 (타이머가 남지 않게)
         // 클릭·단축키·스크롤로 펼쳤으면 다시 누를 때까지 유지 (설정한 시간/앱 전환 규칙은 별도 적용)
-        guard rehide == .smart, revealedByHover else { return }
+        guard rehide == .smart, revealedByHover else { outsideSince = nil; return }
         let nearBar = g.screen.frame.contains(p) && p.y >= g.barMinY - 8
         if nearBar { outsideSince = nil; return }
         if outsideSince == nil { outsideSince = Date() }

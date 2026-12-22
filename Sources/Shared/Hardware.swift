@@ -129,12 +129,20 @@ enum Sensors {
         return out
     }
 
-    static func readAll() -> [SensorReading] {
+    static func readAll() -> [SensorReading] { read(groups: nil) }
+
+    /// 지정한 그룹의 센서만 읽음 (nil = 전부). 팬 제어와 메뉴바 온도에는 CPU·GPU만 있으면 되므로,
+    /// 매초 수십 개의 SMC 키를 읽지 않아도 된다. cpuTemp/gpuTemp 결과는 전부 읽을 때와 같다.
+    static func read(groups: Set<SensorGroup>?) -> [SensorReading] {
         discover().compactMap { k in
+            if let groups, !groups.contains(k.group) { return nil }
             guard let v = SMC.shared.double(k.key), v > 10, v < 130 else { return nil }
             return SensorReading(key: k.key, name: k.name, group: k.group, value: v)
         }
     }
+
+    /// 제어·긴급 냉각 판단에 쓰는 그룹
+    static let controlGroups: Set<SensorGroup> = [.cpu, .gpu]
 
     /// 제어 기준 CPU 온도: 코어/다이 최댓값 우선, 없으면 근접 센서.
     static func cpuTemp(_ r: [SensorReading]) -> Double? {
