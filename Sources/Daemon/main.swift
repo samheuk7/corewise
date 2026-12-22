@@ -116,7 +116,7 @@ final class Controller {
         guard !turboBusy else { return }
         guard TurboKext.supported else {
             appliedTurbo = config.turbo   // 매 틱 다시 부르지 않도록 (5초마다만 확인)
-            turboStatus = TurboStatus(available: false, limited: nil, message: "Apple 실리콘은 터보 부스트 제어를 지원하지 않습니다")
+            turboStatus = TurboStatus(available: false, limited: nil, message: "Apple Silicon은 터보 부스트 제어를 지원하지 않습니다")
             return
         }
         guard let path = TurboKext.path else {
@@ -240,7 +240,7 @@ final class Controller {
 
     /// Apple Silicon: 팬·충전 쓰기는 직접 켠 경우에만 (Machine.smcWritesAllowed). 5초마다 다시 확인.
     var writesAllowed = Machine.smcWritesAllowed
-    static let appleSiliconNotice = "Apple Silicon 팬·충전 제어는 아직 실험 단계라 꺼져 있어요 (모니터링만, macOS 자동 제어)"
+    static let appleSiliconNotice = "Apple Silicon 팬·충전 제어는 아직 실험 단계라 꺼져 있습니다 (모니터링만, macOS 자동 제어)"
 
     func setManual(_ on: Bool) {
         guard fanCount > 0 else { manualActive = false; return }

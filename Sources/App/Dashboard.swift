@@ -247,22 +247,22 @@ struct BatteryPage: View {
                 if let c = b.condition { Row(label: "상태", value: c) }
             }
             Card(title: "충전 관리") {
-                Toggle("과충전 방지 (충전 상한 유지)", isOn: $model.config.battery.limitEnabled)
+                Toggle("과충전 방지 (충전 한도 유지)", isOn: $model.config.battery.limitEnabled)
                 HStack {
-                    Text("충전 상한")
+                    Text("충전 한도")
                     Slider(value: Binding(get: { Double(model.config.battery.limit) },
                                           set: { model.config.battery.limit = Int($0) }), in: 50...100, step: 5)
                     Text("\(model.config.battery.limit)%").monospacedDigit().frame(width: 44)
                 }
                 .disabled(!model.config.battery.limitEnabled)
-                Stepper("재충전 시작: 상한 −\(model.config.battery.sailing)%", value: $model.config.battery.sailing, in: 1...20)
+                Stepper("재충전 시작: 한도 −\(model.config.battery.sailing)%", value: $model.config.battery.sailing, in: 1...20)
                     .disabled(!model.config.battery.limitEnabled)
                 Toggle("최적화 충전: 배터리 40°C 이상이면 충전 일시정지", isOn: $model.config.battery.heatProtection)
                 let canDischarge = model.daemon?.battery?.canDischarge ?? true
-                Toggle("상한보다 높으면 전원 연결 중에도 상한까지 방전", isOn: $model.config.battery.dischargeToLimit)
+                Toggle("한도보다 높으면 전원 연결 중에도 한도까지 방전", isOn: $model.config.battery.dischargeToLimit)
                     .disabled(!model.config.battery.limitEnabled || !canDischarge)
                 if !canDischarge {
-                    Text("이 Mac은 전원 연결 중 강제 방전을 지원하지 않습니다. 상한보다 높으면 충전만 멈추고, 전원을 빼서 쓰면 상한 아래로 내려온 뒤부터 상한이 유지됩니다.")
+                    Text("이 Mac은 전원 연결 중 강제 방전을 지원하지 않습니다. 한도보다 높으면 충전만 멈추고, 전원을 빼서 쓰면 한도 아래로 내려온 뒤부터 한도가 유지됩니다.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
@@ -270,7 +270,7 @@ struct BatteryPage: View {
                         model.config.battery.topUp.toggle()
                     }
                     .disabled(!b.pluggedIn || !model.config.battery.limitEnabled)
-                    Text("외출 전 등. 전원을 빼면 자동으로 상한 유지로 돌아갑니다.").font(.caption).foregroundStyle(.secondary)
+                    Text("외출 전 등. 전원을 빼면 자동으로 한도 유지로 돌아갑니다.").font(.caption).foregroundStyle(.secondary)
                 }
                 if let s = model.daemon?.battery, model.daemonAlive {
                     Label(s.reason, systemImage: s.chargingAllowed ? "bolt.fill" : "pause.circle")
@@ -278,7 +278,7 @@ struct BatteryPage: View {
                 } else {
                     Text("충전 제어는 제어 데몬이 실행 중일 때만 동작합니다.").foregroundStyle(.orange)
                 }
-                Text("macOS의 '배터리 충전 최적화'와 함께 쓰면 서로 간섭할 수 있으니 시스템 설정 > 배터리에서 끄는 것을 권장합니다. 상한 70~80%로 유지하면 배터리 수명 저하를 크게 줄일 수 있습니다.")
+                Text("macOS의 '배터리 충전 최적화'와 함께 쓰면 서로 간섭할 수 있으니 시스템 설정 > 배터리에서 끄는 것을 권장합니다. 한도를 70~80%로 두면 배터리 수명 저하를 크게 줄일 수 있습니다.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -373,7 +373,7 @@ struct SettingsPage: View {
     var body: some View {
         Card(title: "일반") {
             Toggle("로그인 시 자동 실행", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
-            Text("팬·배터리 제어 데몬은 시스템 서비스로 항상 백그라운드에서 동작합니다(앱을 꺼도 유지).")
+            Text("팬·충전 제어 데몬은 시스템 서비스로 항상 백그라운드에서 동작합니다(앱을 꺼도 유지).")
                 .font(.caption).foregroundStyle(.secondary)
         }
         Card(title: "메뉴바 표시 항목") {

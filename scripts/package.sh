@@ -73,7 +73,7 @@ function checkMac() {
     // Apple Silicon: install, but say up front that fan/charge control starts switched off.
     if (system.sysctl('hw.optional.arm64') == 1) {
         my.result.type = 'Warning';
-        my.result.title = 'Apple Silicon Mac에서는 팬·충전 제어가 꺼진 채로 시작해요';
+        my.result.title = 'Apple Silicon Mac에서는 팬·충전 제어가 꺼진 채로 시작합니다';
         my.result.message = '온도·팬·배터리는 그대로 보이지만, 팬과 충전 제어는 아직 실험 단계라 macOS 자동 제어에 맡겨 둡니다. 계속 설치하려면 [계속]을 누르세요.';
         return false;
     }
@@ -103,7 +103,7 @@ Corewise $V (Intel Mac · Apple Silicon Mac 모두 사용)
 
 1. Corewise.app 을 옆의 Applications(응용 프로그램) 폴더로 끌어다 놓습니다.
 2. 응용 프로그램 폴더에서 Corewise 를 엽니다.
-   "확인되지 않은 개발자" 경고가 뜨면 시스템 설정 › 개인정보 보호 및 보안 › 그래도 열기.
+   "확인되지 않은 개발자" 경고가 뜨면 시스템 설정 > 개인정보 보호 및 보안 > 그래도 열기.
 3. 메뉴바 창에 "팬·충전 제어 데몬이 설치돼 있지 않습니다"가 보이면 [설치]를 누르고 Mac 관리자 암호를 입력합니다.
 
 Apple Silicon Mac에서는 팬·충전 제어가 아직 실험 단계라 꺼진 채로 시작합니다(온도·팬·배터리 보기는 됨).

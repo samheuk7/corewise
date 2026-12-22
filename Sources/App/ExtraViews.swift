@@ -11,7 +11,7 @@ struct DisplaysPage: View {
             if let b = dm.builtinBrightness {
                 Row(label: "내장 디스플레이 밝기", value: Fmt.pct(b))
             } else {
-                Text("내장 디스플레이 밝기를 읽을 수 없습니다(덮개를 닫았거나 내장 화면이 없음). 아래에서 수동으로 조절하세요.")
+                Text("내장 디스플레이 밝기를 읽을 수 없습니다(덮개를 닫았거나 내장 디스플레이가 없음). 아래에서 수동으로 조절하세요.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
@@ -71,7 +71,7 @@ struct TurboCard: View {
             } else {
                 Text("터보 제어는 제어 데몬이 실행 중일 때만 동작합니다.").font(.caption).foregroundStyle(.orange)
             }
-            Text("Intel 맥 전용. CPU의 터보 부스트 비트를 직접 끕니다(저전력 모드·화면 밝기는 건드리지 않음). 전환에 몇 초 걸립니다. 끄면 발열·팬 소음·전력 소모가 줄고, 켜면 빌드·렌더링이 빨라집니다. Turbo Boost Switcher의 커널 확장을 사용합니다.")
+            Text("Intel Mac 전용. CPU의 터보 부스트 비트를 직접 끕니다(저전력 모드·디스플레이 밝기는 건드리지 않음). 전환에 몇 초 걸립니다. 끄면 발열·팬 소음·전력 소모가 줄고, 켜면 빌드·렌더링이 빨라집니다. Turbo Boost Switcher의 커널 확장을 사용합니다.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

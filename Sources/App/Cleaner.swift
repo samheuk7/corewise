@@ -156,7 +156,7 @@ enum Cleaner {
         return out.sorted { $0.size > $1.size }
     }
 
-    /// 휴지통으로 이동. 권한이 필요한 항목은 Finder가 비밀번호를 요청.
+    /// 휴지통으로 이동. 권한이 필요한 항목은 Finder가 관리자 암호를 요청.
     static func moveToTrash(_ urls: [URL]) async -> (moved: Int, failed: [URL]) {
         guard !urls.isEmpty else { return (0, []) }
         var failed: [URL] = []

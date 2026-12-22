@@ -8,11 +8,11 @@ cd "$(dirname "$0")/.."
 TAG="${1:?usage: scripts/release-local.sh vX.Y.Z}"
 V="${TAG#v}"
 
-git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "태그 $TAG 가 없어요. 먼저: git tag $TAG && git push origin $TAG"; exit 1; }
+git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "태그 $TAG 가 없습니다. 먼저: git tag $TAG && git push origin $TAG"; exit 1; }
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$TAG^{commit}")" ]; then
-  echo "지금 코드가 $TAG 태그와 달라요. 먼저: git switch --detach $TAG  (끝나면 git switch main)"; exit 1
+  echo "지금 코드가 $TAG 태그와 다릅니다. 먼저: git switch --detach $TAG  (끝나면 git switch main)"; exit 1
 fi
-if [ -n "$(git status --porcelain)" ]; then echo "커밋하지 않은 변경이 있어요. 커밋하거나 정리한 뒤 다시 실행하세요."; exit 1; fi
+if [ -n "$(git status --porcelain)" ]; then echo "커밋하지 않은 변경이 있습니다. 커밋하거나 정리한 뒤 다시 실행하세요."; exit 1; fi
 
 ./build.sh
 swift test 2>&1 | grep -E "Test run with|error:" | tail -2
@@ -30,4 +30,4 @@ fi
 gh release upload "$TAG" dist/*.pkg dist/*.dmg dist/SHA256SUMS.txt --clobber
 # If the tag was deleted and pushed again, GitHub turns the release into an "untagged" draft: publish it on the tag again.
 gh release edit "$TAG" --tag "$TAG" --draft=false --prerelease >/dev/null
-echo "✓ $TAG 릴리스에 올렸어요: $(gh release view "$TAG" --json url --jq .url)"
+echo "✓ $TAG 릴리스에 올렸습니다: $(gh release view "$TAG" --json url --jq .url)"

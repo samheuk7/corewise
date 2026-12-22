@@ -7,7 +7,7 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 [ "$(id -u)" = 0 ] || { echo "root로 실행해야 합니다"; exit 1; }
 DAEMON_BIN=${1:?corewised 경로가 필요합니다}
 PLIST=${2:?launchd plist 경로가 필요합니다}
-[ -f "$DAEMON_BIN" ] && [ ! -L "$DAEMON_BIN" ] || { echo "데몬 파일이 없습니다: $DAEMON_BIN"; exit 1; }
+[ -f "$DAEMON_BIN" ] && [ ! -L "$DAEMON_BIN" ] || { echo "제어 데몬 파일이 없습니다: $DAEMON_BIN"; exit 1; }
 [ -f "$PLIST" ] && [ ! -L "$PLIST" ] || { echo "plist 파일이 없습니다: $PLIST"; exit 1; }
 launchctl bootout system/local.corewise.daemon 2>/dev/null || true
 # 설정 폴더: root 소유, admin 그룹만 쓰기 (데몬이 root로 읽으므로 아무나 쓸 수 있으면 안 됨)
@@ -44,7 +44,7 @@ if [ "$(uname -m)" = x86_64 ]; then
   elif [ -d "$KEXT_DIR/DisableTurboBoost.64bits.kext" ]; then
     echo "터보 제어용 커널 확장은 이미 설치돼 있습니다."
   else
-    echo "※ 터보 제어용 kext를 찾지 못했습니다. Turbo Boost Switcher를 설치하고 한 번 실행해 터보를 꺼 본 뒤 Corewise에서 데몬을 다시 설치하세요."
+    echo "※ 터보 제어용 커널 확장을 찾지 못했습니다. Turbo Boost Switcher를 설치하고 한 번 실행해 터보를 꺼 본 뒤 Corewise 메뉴바 창에서 제어 데몬을 다시 설치하세요."
   fi
 fi
 install -d -m 755 /Library/PrivilegedHelperTools

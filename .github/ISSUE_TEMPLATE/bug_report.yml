@@ -7,15 +7,15 @@ body:
     attributes:
       label: 결과
       options:
-        - 잘 동작해요 (기종 확인)
-        - 문제가 있어요
+        - 잘 동작합니다 (기종 확인)
+        - 문제가 있습니다
     validations:
       required: true
   - type: input
     id: mac
     attributes:
       label: Mac 기종
-      description: Apple 메뉴 › 이 Mac에 관하여 (예: MacBook Pro 16형 2019 Intel, MacBook Air M2)
+      description: "Apple 메뉴 > 이 Mac에 관하여 (예: MacBook Pro 16형 2019 Intel, MacBook Air M2)"
     validations:
       required: true
   - type: input
@@ -32,9 +32,9 @@ body:
       multiple: true
       options:
         - 팬 제어
-        - 충전 제한
+        - 충전 한도
         - 터보 부스트
-        - 메뉴바 아이콘 관리
+        - 메뉴바 아이콘 숨기기
         - 정리 · 기타
   - type: textarea
     id: what
@@ -44,7 +44,7 @@ body:
   - type: textarea
     id: probe
     attributes:
-      label: 하드웨어 정보 (기종 확인에 꼭 필요해요)
+      label: 하드웨어 정보 (기종 확인에 꼭 필요합니다)
       description: |
         터미널에서 아래 명령의 결과를 붙여 주세요. 읽기만 하고 아무것도 바꾸지 않습니다.
         `sudo /Library/PrivilegedHelperTools/corewised --probe`

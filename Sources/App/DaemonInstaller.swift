@@ -51,7 +51,7 @@ enum DaemonInstaller {
         guard let error else { return nil }
         if (error[NSAppleScript.errorNumber] as? Int) == -128 { return nil }   // user cancelled
         let message = error[NSAppleScript.errorMessage] as? String ?? "알 수 없는 오류"
-        return "데몬 설치 실패: \(message)"
+        return "제어 데몬 설치 실패: \(message)"
     }
 
     static func shellQuote(_ s: String) -> String {

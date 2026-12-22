@@ -16,8 +16,8 @@ enum FanMode: String, Codable, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .system: return "Apple 기본 제어로 돌려줍니다."
-        case .silent: return "80°C 전까지 최소 RPM. 문서·웹 작업용."
+        case .system: return "macOS 자동 제어로 돌려줍니다."
+        case .silent: return "78°C까지 최소 RPM. 문서·웹 작업용."
         case .smart: return "평소엔 조용히, 부하·지정 앱 감지 시 선제 냉각."
         case .work: return "스로틀링 온도 전에 미리 식혀 클럭 유지."
         case .performance: return "온도를 최대한 낮게. 빌드·렌더링·게임."
@@ -91,14 +91,14 @@ struct TurboStatus: Codable {
 }
 
 struct BatteryConfig: Codable, Equatable {
-    /// 과충전 방지: 충전 상한 유지
+    /// 과충전 방지: 충전 한도 유지
     var limitEnabled = true
     var limit = 80                       // 50~100
-    /// 상한에서 이만큼 떨어지면 다시 충전 (잦은 충·방전 반복 방지)
+    /// 한도에서 이만큼 떨어지면 다시 충전 (잦은 충·방전 반복 방지)
     var sailing = 5
     /// 최적화 충전: 고온(배터리 40°C↑)이면 충전 일시정지
     var heatProtection = true
-    /// 상한보다 높으면 어댑터 연결 중에도 상한까지 방전
+    /// 한도보다 높으면 어댑터 연결 중에도 한도까지 방전
     var dischargeToLimit = false
     /// 한 번만 100%까지 완충 (전원 분리 시 해제)
     var topUp = false
