@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the installers (Intel / Apple Silicon .pkg) on this Mac and attaches them to a GitHub release — the same files
+# Builds the installer (.pkg) and disk image (.dmg) for every Mac on this machine and attaches them to a GitHub release — the same files
 # the CI "Package installers" step makes, for when Actions can't run (for example the monthly minutes ran out).
 #   scripts/release-local.sh v1.1.0
 set -euo pipefail
@@ -25,7 +25,7 @@ scripts/package.sh "$V"
 
 if ! gh release view "$TAG" >/dev/null 2>&1; then
   gh release create "$TAG" --title "Corewise $TAG (베타)" --prerelease \
-    --notes "Intel Mac: Corewise-$V-macos-x86_64.pkg · Apple Silicon: Corewise-$V-macos-arm64.pkg (fan/charge control is off by default there, experimental). Open the .pkg and follow the installer (app + control daemon), or open the .dmg and drag Corewise.app to Applications (the app then installs the daemon)."
+    --notes "One installer for every Mac (Intel and Apple Silicon). Open Corewise-$V.pkg and follow the installer (app + control daemon), or open Corewise-$V.dmg and drag Corewise.app to Applications (the app then installs the daemon). On Apple Silicon, fan/charge control starts switched off (experimental)."
 fi
 gh release upload "$TAG" dist/*.pkg dist/*.dmg dist/SHA256SUMS.txt --clobber
 echo "✓ $TAG 릴리스에 올렸어요: $(gh release view "$TAG" --json url --jq .url)"

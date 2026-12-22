@@ -56,7 +56,7 @@ jobs:
           lipo -info build/corewised | grep -q arm64
           lipo -info build/corewised | grep -q x86_64
 
-      # One installer per architecture (Intel / Apple Silicon): app + control daemon, no Terminal needed.
+      # One installer (.pkg) and one disk image (.dmg) for every Mac: the app is Universal.
       - name: Package installers
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
@@ -92,6 +92,6 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Corewise ${TAG} (베타)" --prerelease \
-              --notes "Intel Mac: Corewise-…-macos-x86_64.pkg · Apple Silicon: Corewise-…-macos-arm64.pkg (fan/charge control is off by default there, experimental). Open the .pkg and follow the installer (app + control daemon), or open the .dmg and drag Corewise.app to Applications (the app then installs the daemon)."
+              --notes "One installer for every Mac (Intel and Apple Silicon). Open the .pkg and follow the installer (app + control daemon), or open the .dmg and drag Corewise.app to Applications (the app then installs the daemon). On Apple Silicon, fan/charge control starts switched off (experimental)."
           fi
           gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
