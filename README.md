@@ -46,12 +46,15 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 ## 설치
 
 ### GitHub Releases에서 받기
+지금은 **베타**입니다. 팬·충전을 직접 제어하는 앱이라 실제로 확인한 기종은 많지 않습니다(MacBookPro16,4 Intel에서 확인). 다른 기종에서 써 보셨다면 결과를 [Issues › 기종 확인 · 버그 신고](https://github.com/samheuk7/corewise/issues/new/choose)로 알려 주세요.
+
 1. [Releases](https://github.com/samheuk7/corewise/releases)에서 최신 버전의 압축 파일을 내려받아 풉니다.
 2. `Corewise.app`을 `응용 프로그램` 폴더로 옮기고 엽니다. 메뉴바 창에 "팬·충전 제어 데몬이 설치돼 있지 않습니다"가 보이면 **설치**를 누르고 Mac 관리자 암호를 입력하세요. 터미널을 쓰지 않아도 됩니다.
    터미널이 편하면 압축을 푼 폴더에서 `sudo ./install.sh`로 데몬과 앱을 한 번에 설치해도 됩니다.
    앱을 새 버전으로 바꾸면 메뉴바 창에 **업데이트** 버튼이 나타나 데몬도 같은 버전으로 맞출 수 있습니다.
 3. 처음 Corewise를 열면 "확인되지 않은 개발자" 경고가 뜰 수 있습니다. Apple 공증을 받지 않은 앱이라서 그렇습니다.
    **시스템 설정 → 개인정보 보호 및 보안**으로 가서 아래쪽의 **그래도 열기**를 누르면 다음부터는 바로 열립니다.
+   "손상되었기 때문에 열 수 없습니다"라고 나오면 터미널에서 `xattr -dr com.apple.quarantine /Applications/Corewise.app`을 한 번 실행한 뒤 다시 여세요.
 
 ### 소스에서 빌드
 Xcode가 설치된 Mac에서:

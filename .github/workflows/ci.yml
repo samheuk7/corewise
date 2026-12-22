@@ -110,7 +110,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Corewise ${TAG}" \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Corewise ${TAG} (베타)" --prerelease \
               --notes "Universal (Apple Silicon + Intel) build. Unzip, then run \`sudo ./install.sh\` in the folder."
           fi
           gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber

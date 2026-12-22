@@ -1,0 +1,57 @@
+name: 기종 확인 · 버그 신고
+description: Corewise를 써 본 결과(잘 되는지, 문제가 있는지)를 알려 주세요
+labels: [bug]
+body:
+  - type: dropdown
+    id: result
+    attributes:
+      label: 결과
+      options:
+        - 잘 동작해요 (기종 확인)
+        - 문제가 있어요
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac 기종
+      description: Apple 메뉴 › 이 Mac에 관하여 (예: MacBook Pro 16형 2019 Intel, MacBook Air M2)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 버전
+      placeholder: 예) macOS 26.2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 확인한 기능
+      multiple: true
+      options:
+        - 팬 제어
+        - 충전 제한
+        - 터보 부스트
+        - 메뉴바 아이콘 관리
+        - 정리 · 기타
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요?
+      description: 문제가 있었다면 기대한 동작과 실제 동작을 적어 주세요.
+  - type: textarea
+    id: probe
+    attributes:
+      label: 하드웨어 정보 (기종 확인에 꼭 필요해요)
+      description: |
+        터미널에서 아래 명령의 결과를 붙여 주세요. 읽기만 하고 아무것도 바꾸지 않습니다.
+        `sudo /Library/PrivilegedHelperTools/corewised --probe`
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그 (문제가 있을 때)
+      description: "`tail -50 /Library/Logs/corewised.log` 결과"
+      render: text
