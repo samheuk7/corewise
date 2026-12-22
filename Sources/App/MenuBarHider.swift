@@ -28,6 +28,10 @@ final class MenuBarHider: NSObject, ObservableObject {
         }
     }
 
+    /// 마우스를 올린 뒤 펼치기까지, 메뉴바에서 벗어난 뒤 숨기기까지 기다리는 시간(초)
+    static let hoverDelay: TimeInterval = 0.08
+    static let leaveDelay: TimeInterval = 0.35
+
     private var toggle: NSStatusItem?
     private var sepHidden: NSStatusItem?
     private var sepAlways: NSStatusItem?
@@ -153,7 +157,11 @@ final class MenuBarHider: NSObject, ObservableObject {
     }
 
     /// 진단 로그: ~/Library/Logs/Corewise/hider.log
-    static func log(_ msg: String) {
+    /// 펼칠 때마다 파일을 쓰면 전환이 느려지므로 켰을 때만 남김:
+    ///   defaults write local.corewise.app hider.log -bool true
+    static func log(_ msg: @autoclosure () -> String) {
+        guard d.bool(forKey: "hider.log") else { return }
+        let msg = msg()
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Corewise")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("hider.log")
@@ -215,9 +223,18 @@ final class MenuBarHider: NSObject, ObservableObject {
 
     private func startWatching() {
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { _ in
+        // 마우스가 움직이면 바로 판단 (전역 마우스 이동 감시는 손쉬운 사용 권한이 필요 없음).
+        // 타이머는 마우스를 멈춘 채 머무르거나 벗어난 시간을 재는 용도.
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
             Task { @MainActor in MenuBarHider.shared.tick() }
         }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { _ in
+            Task { @MainActor in MenuBarHider.shared.tick() }
+        }) { monitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { e in
+            Task { @MainActor in MenuBarHider.shared.tick() }
+            return e
+        }) { monitors.append(m) }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown], handler: { _ in
             Task { @MainActor in MenuBarHider.shared.globalClick() }
         }) { monitors.append(m) }
@@ -267,7 +284,7 @@ final class MenuBarHider: NSObject, ObservableObject {
         if state == .hidden {
             if showOnHover, hoverArmed, inHoverZone(p, g) {
                 if hoverSince == nil { hoverSince = Date() }
-                if let t = hoverSince, Date().timeIntervalSince(t) >= 0.25 { hoverSince = nil; apply(.shown, "hover") }
+                if let t = hoverSince, Date().timeIntervalSince(t) >= Self.hoverDelay { hoverSince = nil; apply(.shown, "hover") }
             } else { hoverSince = nil }
             if !inBar { hoverArmed = true }
             outsideSince = nil
@@ -276,9 +293,11 @@ final class MenuBarHider: NSObject, ObservableObject {
         // 클릭·단축키·스크롤로 펼쳤으면 다시 누를 때까지 유지 (설정한 시간/앱 전환 규칙은 별도 적용)
         guard rehide == .smart, revealedByHover else { return }
         let nearBar = g.screen.frame.contains(p) && p.y >= g.barMinY - 8
-        if nearBar || menuOpen() { outsideSince = nil; return }
+        if nearBar { outsideSince = nil; return }
         if outsideSince == nil { outsideSince = Date() }
-        if let t = outsideSince, Date().timeIntervalSince(t) > 1.5 {
+        // 다른 앱 메뉴가 열려 있는지는 숨기기 직전에만 확인 (창 목록 조회는 비쌈)
+        if let t = outsideSince, Date().timeIntervalSince(t) > Self.leaveDelay {
+            if menuOpen() { outsideSince = Date(); return }
             outsideSince = nil
             hoverArmed = true
             apply(.hidden, "smart-left-bar")
