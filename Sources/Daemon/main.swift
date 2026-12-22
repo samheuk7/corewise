@@ -36,7 +36,6 @@ guard getuid() == 0 else { print("corewised는 root로 실행해야 합니다 (s
 
 /// Turbo Boost Switcher의 DisableTurboBoost.64bits.kext (MSR 0x1A0 터보 비활성 비트 설정).
 /// 올리면 터보 꺼짐, 내리면 터보 켜짐. Apple의 서명 예외 목록에 있어 서명 없이도 로드됨.
-/// (직접 만든 Sources/Kext/CoreWiseTurbo.c는 Apple kext 서명이 있어야 로드되므로 현재 빌드하지 않음)
 enum TurboKext {
     static let bundleID = "com.rugarciap.DisableTurboBoost"
     static let installedPath = Paths.statusDir.appendingPathComponent("DisableTurboBoost.64bits.kext").path

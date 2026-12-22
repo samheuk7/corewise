@@ -6,6 +6,19 @@
 
 모든 Mac(Intel · T2 · Apple Silicon)용 성능·사용량 통합 메뉴바 앱. Universal 바이너리(arm64 + x86_64), macOS 15 이상.
 
+<details>
+<summary><b>English</b></summary>
+
+Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding and a cleaner. Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops.
+
+- **Status:** beta. Checked on a MacBookPro16,4 (Intel). On Apple Silicon, fan and charge control is experimental and off by default (monitoring works).
+- **Install:** download `Corewise-<version>.pkg` from [Releases](https://github.com/samheuk7/corewise/releases) (one file for every Mac) and follow the installer. It installs the app and the daemon. The app isn't notarized yet: if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
+- **Remove:** `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
+- **Notes:** only administrator accounts can change fan, charge and turbo settings. Don't run another fan control app at the same time. Corewise uses undocumented SMC keys and comes with no warranty (MIT License).
+- **Issues:** reports in English are welcome at [Issues](https://github.com/samheuk7/corewise/issues). Please include the output of `sudo /Library/PrivilegedHelperTools/corewised --probe`.
+
+</details>
+
 ## 개발 배경
 기존의 터보 부스트 제어 앱과 팬 제어 앱, 그리고 macOS 메뉴바 시스템 모니터 [Stats](https://github.com/exelban/stats)의 아이디어를 참고해 직접 개발했습니다. 다른 앱의 소스 코드는 가져오지 않았습니다.
 Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이 되면 좋겠습니다. 불편한 점이나 개선 아이디어가 있으면 [Issues](https://github.com/samheuk7/corewise/issues)로 알려 주세요.
@@ -13,7 +26,7 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 ## 기능
 - **모니터링** — CPU(코어별·상위 프로세스), 메모리(압력·스왑), GPU, 디스크(여유·읽기/쓰기), 네트워크, 배터리, 전체 온도 센서. 메뉴바 표시 항목 선택 가능
 - **팬 제어** — 시스템 자동/조용히/스마트/작업/고성능/최대/고정 속도 모드, 부하·부스트 앱 감지 선제 냉각
-- **터보 부스트 (Intel Mac)** — 켜기 / 끄기 / 건드리지 않음. 저전력 모드 대신 CPU 터보 비트를 직접 제어하므로 디스플레이 밝기가 바뀌지 않습니다. [Turbo Boost Switcher](https://github.com/rugarciap/Turbo-Boost-Switcher) 설치가 필요하고, 전환에 몇 초 걸립니다. Apple Silicon에는 터보 부스트가 없어 이 기능을 표시하지 않습니다. (`Sources/Kext`의 전용 kext는 Apple kext 서명이 있어야 로드되므로 현재 빌드하지 않음)
+- **터보 부스트 (Intel Mac)** — 켜기 / 끄기 / 건드리지 않음. 저전력 모드 대신 CPU 터보 비트를 직접 제어하므로 디스플레이 밝기가 바뀌지 않습니다. [Turbo Boost Switcher](https://github.com/rugarciap/Turbo-Boost-Switcher) 설치가 필요하고, 전환에 몇 초 걸립니다. Apple Silicon에는 터보 부스트가 없어 이 기능을 표시하지 않습니다.
 - **배터리** — 과충전 방지(충전 한도 50~100%, 메뉴바에서 바로 조절), 재충전 구간, 고온 시 충전 일시정지, 한도까지 방전, 1회 완충
 - **디스플레이** — 외부 모니터 밝기를 내장 디스플레이에 동기화(DDC/CI, 미지원 모니터는 소프트웨어 감광), 수동 조절
 - **메뉴바 아이콘 숨기기** — 구분선 왼쪽 아이콘 접기/펼치기, 자동 접기
