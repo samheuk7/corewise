@@ -30,7 +30,10 @@ final class AppModel: ObservableObject {
     @Published var fanHistory = History()
     // 설정
     @Published var runningBoostApps: [String] = []
-    @Published var config: FanConfig { didSet { if config != oldValue { saveConfig() } } }
+    @Published var config: FanConfig { didSet { if config != oldValue && !revertingConfig { saveConfig() } } }
+    /// 설정을 저장하지 못한 이유 (관리자가 아닌 계정 등). 메뉴바 창·대시보드에 표시.
+    @Published var configSaveError: String?
+    private var revertingConfig = false
     @Published var boostApps: [String] {
         didSet { UserDefaults.standard.set(boostApps, forKey: "boostApps"); refreshBoost() }
     }
@@ -131,8 +134,23 @@ final class AppModel: ObservableObject {
     }
 
     func saveConfig() {
-        try? FileManager.default.createDirectory(at: Paths.configDir, withIntermediateDirectories: true)
-        if let d = try? JSON.enc.encode(config) { try? d.write(to: Paths.config, options: .atomic) }
+        do {
+            try FileManager.default.createDirectory(at: Paths.configDir, withIntermediateDirectories: true)
+            try JSON.enc.encode(config).write(to: Paths.config, options: .atomic)
+            configSaveError = nil
+        } catch {
+            // 설정 폴더는 관리자 그룹만 쓸 수 있음 (root가 읽는 파일이라). 저장에 실패하면 화면도 저장된 값으로 되돌려,
+            // 바뀐 것처럼 보이지만 실제로는 적용되지 않는 일이 없게 함.
+            let fm = FileManager.default
+            configSaveError = fm.fileExists(atPath: Paths.configDir.path) && !fm.isWritableFile(atPath: Paths.configDir.path)
+                ? "이 계정은 관리자가 아니라서 팬·충전·터보 설정을 바꿀 수 없습니다. 관리자 계정으로 로그인해 바꾸세요."
+                : "설정을 저장하지 못했습니다: \(error.localizedDescription)"
+            if let d = try? Data(contentsOf: Paths.config), let saved = try? JSON.dec.decode(FanConfig.self, from: d), saved != config {
+                revertingConfig = true
+                config = saved
+                revertingConfig = false
+            }
+        }
     }
 
     /// 첫 실행 때 한 번만 로그인 항목에 자동 등록 (이후엔 사용자의 설정을 존중)

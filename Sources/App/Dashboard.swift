@@ -36,6 +36,11 @@ struct DashboardView: View {
         } detail: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if let error = model.configSaveError, [.fans, .battery, .overview].contains(page) {
+                        Label(error, systemImage: "lock").font(.callout).foregroundStyle(.orange)
+                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    }
                     switch page {
                     case .overview: OverviewPage(model: model)
                     case .cpu: CPUPage(model: model)

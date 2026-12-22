@@ -68,6 +68,10 @@ struct MenuView: View {
             if let error = model.daemonInstallError {
                 Text(error).font(.caption2).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
+            if let error = model.configSaveError {
+                Label(error, systemImage: "lock").font(.caption2).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Divider()
             HStack {
