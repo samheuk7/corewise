@@ -28,4 +28,6 @@ if ! gh release view "$TAG" >/dev/null 2>&1; then
     --notes "One installer for every Mac (Intel and Apple Silicon). Open Corewise-$V.pkg and follow the installer (app + control daemon), or open Corewise-$V.dmg and drag Corewise.app to Applications (the app then installs the daemon). On Apple Silicon, fan/charge control starts switched off (experimental)."
 fi
 gh release upload "$TAG" dist/*.pkg dist/*.dmg dist/SHA256SUMS.txt --clobber
+# If the tag was deleted and pushed again, GitHub turns the release into an "untagged" draft: publish it on the tag again.
+gh release edit "$TAG" --tag "$TAG" --draft=false --prerelease >/dev/null
 echo "✓ $TAG 릴리스에 올렸어요: $(gh release view "$TAG" --json url --jq .url)"
