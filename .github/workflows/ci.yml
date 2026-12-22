@@ -16,8 +16,8 @@ concurrency:
 permissions:
   contents: read
 
-# Private repo: macOS minutes count 10x and each job is rounded up to whole minutes,
-# so build and test share one macOS job, and the installers are uploaded only for v* tags.
+# Build and test share one macOS job; the installers are uploaded only for v* tags.
+# (scripts/release-local.sh makes and uploads the same files from a Mac when Actions can't run.)
 jobs:
   build:
     name: Build & test (macOS, Universal)
@@ -33,7 +33,7 @@ jobs:
 
       - name: Shell script syntax
         run: |
-          for f in *.sh Resources/*.sh; do bash -n "$f"; done
+          for f in *.sh Resources/*.sh scripts/*.sh; do bash -n "$f"; done
 
       # build.sh uses /Applications/Xcode.app, which points to the runner's default Xcode.
       - name: Build Corewise.app + corewised

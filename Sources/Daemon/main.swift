@@ -122,7 +122,7 @@ final class Controller {
         guard let path = TurboKext.path else {
             appliedTurbo = config.turbo
             turboStatus = TurboStatus(available: false, limited: nil,
-                                      message: "커널 확장이 없습니다. Turbo Boost Switcher를 설치한 뒤 sudo ./install.sh를 다시 실행하세요")
+                                      message: "커널 확장이 없습니다. Turbo Boost Switcher를 설치한 뒤 Corewise 메뉴바 창에서 제어 데몬을 다시 설치하세요")
             return
         }
         let mode = config.turbo
@@ -223,7 +223,7 @@ final class Controller {
         guard Controller.isTrusted(Paths.configDir.path, type: .typeDirectory),
               Controller.isTrusted(Paths.config.path, type: .typeRegular) else {
             if !warnedUntrusted {
-                print("설정 무시: \(Paths.configDir.path) 권한이 안전하지 않습니다. sudo ./install.sh 를 다시 실행하세요.")
+                print("설정 무시: \(Paths.configDir.path) 권한이 안전하지 않습니다. Corewise 메뉴바 창에서 제어 데몬을 다시 설치하세요.")
                 warnedUntrusted = true
             }
             return
