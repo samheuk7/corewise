@@ -7,12 +7,14 @@ final class CleanerState: ObservableObject {
     @Published var scanning = false
     @Published var expanded: Set<String> = []
     @Published var result: String?
+    @Published var failures: [TrashFailure] = []
+    @Published var cleaning = false
 
     var selectedURLs: [URL] { categories.flatMap { $0.items.filter(\.selected).map(\.url) } }
     var selectedSize: Int64 { categories.reduce(0) { $0 + $1.selectedSize } }
 
     func scan() {
-        scanning = true; result = nil
+        scanning = true; result = nil; failures = []
         Task.detached(priority: .userInitiated) {
             let c = Cleaner.scanJunk()
             await MainActor.run { self.categories = c; self.scanning = false }
@@ -25,12 +27,18 @@ final class CleanerState: ObservableObject {
     }
 
     func clean() async {
-        let urls = selectedURLs, size = selectedSize
-        let r = await Cleaner.moveToTrash(urls)
+        guard !cleaning else { return }
+        cleaning = true
+        defer { cleaning = false }
+        let items = categories.flatMap { $0.items.filter(\.selected) }
+        let r = await Cleaner.moveToTrash(items.map(\.url), askFinder: true)
+        let failedURLs = Set(r.failed.map(\.url))
+        let size = items.filter { !failedURLs.contains($0.url) }.reduce(0) { $0 + $1.size }
+        scan()   // result와 failures를 지우므로 결과 문구보다 먼저 부른다
         result = "\(r.moved)개 항목(약 \(Fmt.bytes(Double(size))))을 휴지통으로 옮겼습니다."
-            + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 사용 중이거나 권한이 없어 건너뜀.")
-            + " 휴지통을 비워야 공간이 확보됩니다."
-        scan()
+            + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
+            + (r.moved > 0 ? " 휴지통을 비워야 공간이 확보됩니다." : "")
+        failures = r.failed
     }
 }
 
@@ -43,17 +51,27 @@ struct CleanerPage: View {
             Text("캐시·로그·개발 도구 임시 파일 등 지워도 앱이 다시 만들어 쓰는 파일만 찾습니다. 선택한 항목은 휴지통으로 이동하므로 되돌릴 수 있습니다.")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
-                Button(s.categories.isEmpty ? "스캔" : "다시 스캔") { s.scan() }.disabled(s.scanning)
+                Button(s.categories.isEmpty ? "스캔" : "다시 스캔") { s.scan() }.disabled(s.scanning || s.cleaning)
                 if s.scanning { ProgressView().controlSize(.small); Text("스캔 중…").foregroundStyle(.secondary) }
+                if s.cleaning { ProgressView().controlSize(.small); Text("옮기는 중…").foregroundStyle(.secondary) }
                 Spacer()
                 if !s.categories.isEmpty {
                     Text("선택 \(Fmt.bytes(Double(s.selectedSize)))").monospacedDigit()
                     Button("휴지통으로 이동") { confirm = true }
-                        .buttonStyle(.borderedProminent).disabled(s.selectedURLs.isEmpty || s.scanning)
+                        .buttonStyle(.borderedProminent).disabled(s.selectedURLs.isEmpty || s.scanning || s.cleaning)
                 }
             }
-            if let r = s.result { Label(r, systemImage: "checkmark.circle").foregroundStyle(.green).font(.callout) }
+            if let r = s.result {
+                Label(r, systemImage: s.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
+                    .foregroundStyle(s.failures.isEmpty ? .green : .orange).font(.callout)
+            }
         }
+        // ForEach에 붙이면 분류마다 확인 창이 하나씩 생겨 서로 충돌하므로 카드 하나에만 붙인다.
+        .confirmationDialog("선택한 \(s.selectedURLs.count)개 항목(\(Fmt.bytes(Double(s.selectedSize))))을 휴지통으로 옮길까요?",
+                            isPresented: $confirm) {
+            Button("휴지통으로 이동", role: .destructive) { Task { await s.clean() } }
+        } message: { Text("실행 중인 앱은 캐시를 다시 만들 수 있습니다. 휴지통에서 되돌릴 수 있습니다.") }
+        if !s.failures.isEmpty { TrashFailureCard(failures: s.failures, hint: "그런 다음 다시 스캔해 정리하세요.") }
         ForEach($s.categories) { $cat in
             Card(title: "") {
                 HStack {
@@ -76,10 +94,6 @@ struct CleanerPage: View {
                 }
             }
         }
-        .confirmationDialog("선택한 \(s.selectedURLs.count)개 항목(\(Fmt.bytes(Double(s.selectedSize))))을 휴지통으로 옮길까요?",
-                            isPresented: $confirm) {
-            Button("휴지통으로 이동", role: .destructive) { Task { await s.clean() } }
-        } message: { Text("실행 중인 앱은 캐시를 다시 만들 수 있습니다. 휴지통에서 되돌릴 수 있습니다.") }
     }
 }
 
@@ -221,7 +235,13 @@ struct UninstallerPage: View {
             Label(r, systemImage: s.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
                 .foregroundStyle(s.failures.isEmpty ? .green : .orange)
         }
-        if !s.failures.isEmpty { TrashFailureCard(state: s) }
+        if !s.failures.isEmpty {
+            // 앱 본체를 옮기지 못했으면 선택이 남아 있으므로 삭제 버튼으로 처음부터 다시 한다.
+            TrashFailureCard(failures: s.failures,
+                             hint: "앱은 이미 지웠고 관련 파일만 남았다면 아래 '삭제된 앱의 잔여 파일'에서 찾아 지울 수 있습니다.",
+                             retry: s.selected == nil ? { Task { await s.retryFailures() } } : nil,
+                             working: s.working)
+        }
         HStack(alignment: .top, spacing: 14) {
             Card(title: "설치된 앱 (\(s.apps.count))") {
                 TextField("검색", text: $s.search).textFieldStyle(.roundedBorder)
@@ -320,11 +340,14 @@ struct UninstallerPage: View {
 
 /// 옮기지 못한 항목과 이유, 권한 설정으로 가는 버튼
 struct TrashFailureCard: View {
-    @ObservedObject var state: UninstallerState
+    var failures: [TrashFailure]
+    var hint: String
+    var retry: (() -> Void)? = nil
+    var working = false
 
     var body: some View {
-        Card(title: "옮기지 못한 항목 (\(state.failures.count))") {
-            ForEach(state.failures) { f in
+        Card(title: "옮기지 못한 항목 (\(failures.count))") {
+            ForEach(failures) { f in
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(f.url.path).lineLimit(1).truncationMode(.middle)
@@ -337,22 +360,19 @@ struct TrashFailureCard: View {
                 }
                 .font(.callout)
             }
-            if state.failures.contains(where: \.needsPrivacyPermission) {
-                Text("시스템 설정 > 개인정보 보호 및 보안에서 위에 적힌 권한을 Corewise에 허용하고 Corewise를 다시 열어 주세요. 앱은 이미 지웠고 관련 파일만 남았다면 아래 '삭제된 앱의 잔여 파일'에서 찾아 지울 수 있습니다.")
+            if failures.contains(where: \.needsPrivacyPermission) {
+                Text("시스템 설정 > 개인정보 보호 및 보안에서 위에 적힌 권한을 Corewise에 허용하고 Corewise를 다시 열어 주세요. " + hint)
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
-                if state.failures.contains(where: \.needsPrivacyPermission) {
+                if failures.contains(where: \.needsPrivacyPermission) {
                     Button("개인정보 보호 설정 열기") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                             NSWorkspace.shared.open(url)
                         }
                     }
                 }
-                // 앱 본체를 옮기지 못했으면 선택이 남아 있으므로 삭제 버튼으로 처음부터 다시 한다.
-                if state.selected == nil {
-                    Button("남은 항목 다시 시도") { Task { await state.retryFailures() } }.disabled(state.working)
-                }
+                if let retry { Button("남은 항목 다시 시도", action: retry).disabled(working) }
             }
         }
     }
