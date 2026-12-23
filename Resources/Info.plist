@@ -11,5 +11,6 @@
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>관리자 소유인 앱과 파일을 휴지통으로 옮길 때 Finder에 요청합니다.</string>
   <key>NSLocalNetworkUsageDescription</key><string>인터넷 감시를 켜면 공유기가 응답하는지 확인해 끊긴 구간을 찾습니다.</string>
 </dict></plist>

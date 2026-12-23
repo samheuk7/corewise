@@ -156,23 +156,121 @@ enum Cleaner {
         return out.sorted { $0.size > $1.size }
     }
 
-    /// 휴지통으로 이동. 권한이 필요한 항목은 Finder가 관리자 암호를 요청.
-    static func moveToTrash(_ urls: [URL]) async -> (moved: Int, failed: [URL]) {
+    /// 휴지통으로 이동. 바로 옮기지 못한 항목은 NSWorkspace로 한 번 더 시도하고, 그래도 남으면 이유를 함께 돌려준다.
+    /// askFinder: 관리자 소유라서 남은 항목을 Finder에 맡긴다. 관리자 암호는 Finder가 직접 묻는다.
+    static func moveToTrash(_ urls: [URL], askFinder: Bool = false) async -> (moved: Int, failed: [TrashFailure]) {
         guard !urls.isEmpty else { return (0, []) }
-        var failed: [URL] = []
-        var moved = 0
+        var errors: [(url: URL, error: Error)] = []
         for u in urls {
-            do { try FileManager.default.trashItem(at: u, resultingItemURL: nil); moved += 1 }
-            catch { failed.append(u) }
+            do { try FileManager.default.trashItem(at: u, resultingItemURL: nil) }
+            catch { errors.append((u, error)) }
         }
-        if !failed.isEmpty {
-            let retry = failed
-            let result: [URL: URL] = await withCheckedContinuation { c in
-                NSWorkspace.shared.recycle(retry) { done, _ in c.resume(returning: done) }
+        if !errors.isEmpty {
+            let retry = errors.map { $0.url }
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                NSWorkspace.shared.recycle(retry) { _, _ in c.resume() }
             }
-            moved += result.count
-            failed = retry.filter { result[$0] == nil }
         }
-        return (moved, failed)
+        // 성공 여부는 원래 자리에 파일이 남아 있는지로 판단한다.
+        var failed = errors.filter { stillExists($0.url) }.map { TrashFailure(url: $0.url, error: $0.error) }
+        let owned = failed.filter { $0.reason == .otherOwner }.map(\.url)
+        if askFinder, !owned.isEmpty {
+            let reason = await trashWithFinder(owned)
+            failed = failed.filter { stillExists($0.url) }.map { f in
+                guard let reason, owned.contains(f.url) else { return f }
+                var g = f; g.reason = reason; return g
+            }
+        }
+        return (urls.count - failed.count, failed)
+    }
+
+    /// 경로는 스크립트 문자열에 끼워 넣지 않고 인자로 넘긴다.
+    private static let finderTrashScript = """
+    on run argv
+        set theItems to {}
+        repeat with p in argv
+            set end of theItems to (POSIX file (contents of p)) as alias
+        end repeat
+        with timeout of 600 seconds
+            tell application "Finder" to delete theItems
+        end timeout
+    end run
+    """
+
+    /// Finder에 휴지통 이동을 요청한다. 실패 이유를 알 수 있으면 돌려준다.
+    private static func trashWithFinder(_ urls: [URL]) async -> TrashFailure.Reason? {
+        await Task.detached { () -> TrashFailure.Reason? in
+            let p = Process()
+            let err = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", finderTrashScript] + urls.map(\.path)
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = err
+            do { try p.run() } catch { return .other(error.localizedDescription) }
+            let data = err.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return p.terminationStatus == 0 ? nil : finderFailure(String(decoding: data, as: UTF8.self))
+        }.value
+    }
+
+    /// osascript는 오류 번호를 메시지 끝의 괄호 안에 적는다.
+    static func finderFailure(_ message: String) -> TrashFailure.Reason {
+        if message.contains("(-1743)") { return .finderAutomation }
+        if message.contains("(-128)") { return .cancelled }
+        return .other("Finder가 옮기지 못했습니다. " + message.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// 끊어진 심볼릭 링크도 남아 있는 것으로 본다.
+    private static func stillExists(_ url: URL) -> Bool {
+        var st = stat()
+        return lstat(url.path, &st) == 0 || errno != ENOENT
+    }
+}
+
+/// 휴지통으로 옮기지 못한 항목과 그 이유.
+struct TrashFailure: Identifiable {
+    enum Reason: Equatable {
+        case appManagement      // 다른 앱의 번들: 앱 관리 권한
+        case fullDiskAccess     // 다른 앱의 데이터: 전체 디스크 접근 권한
+        case otherOwner         // root 등 다른 사용자 소유
+        case finderAutomation   // Finder 제어(자동화) 권한이 꺼져 있음
+        case cancelled          // 관리자 암호 창에서 취소
+        case other(String)
+    }
+    var id: URL { url }
+    var url: URL
+    var reason: Reason
+
+    init(url: URL, error: Error) {
+        self.url = url
+        var st = stat()
+        if !Self.isPermissionError(error as NSError) {
+            reason = .other(error.localizedDescription)
+        } else if lstat(url.path, &st) == 0, st.st_uid != getuid() {
+            reason = .otherOwner
+        } else {
+            reason = url.pathExtension == "app" ? .appManagement : .fullDiskAccess
+        }
+    }
+
+    var message: String {
+        switch reason {
+        case .appManagement: return "macOS가 막았습니다. 앱 관리 권한이 필요합니다."
+        case .fullDiskAccess: return "macOS가 막았습니다. 전체 디스크 접근 권한이 필요합니다."
+        case .otherOwner: return "관리자 소유 항목입니다. Finder에서 직접 휴지통으로 옮겨 주세요."
+        case .finderAutomation: return "관리자 소유 항목입니다. 개인정보 보호 및 보안 > 자동화에서 Corewise 아래의 Finder를 켜 주세요."
+        case .cancelled: return "관리자 암호 입력을 취소해 그대로 두었습니다."
+        case .other(let text): return text
+        }
+    }
+
+    var needsPrivacyPermission: Bool { reason == .appManagement || reason == .fullDiskAccess }
+
+    private static func isPermissionError(_ error: NSError) -> Bool {
+        if error.domain == NSCocoaErrorDomain,
+           [NSFileWriteNoPermissionError, NSFileReadNoPermissionError].contains(error.code) { return true }
+        if error.domain == NSPOSIXErrorDomain, [Int(EPERM), Int(EACCES)].contains(error.code) { return true }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError { return isPermissionError(underlying) }
+        return false
     }
 }

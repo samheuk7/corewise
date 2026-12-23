@@ -114,6 +114,8 @@ final class UninstallerState: ObservableObject {
     @Published var loading = false
     @Published var search = ""
     @Published var result: String?
+    @Published var failures: [TrashFailure] = []
+    @Published var working = false
 
     func loadApps() {
         Task.detached {
@@ -124,7 +126,7 @@ final class UninstallerState: ObservableObject {
     }
 
     func select(_ a: Cleaner.AppEntry) {
-        selected = a; leftovers = []; appBackground = []; appSize = 0; loading = true; result = nil
+        selected = a; leftovers = []; appBackground = []; appSize = 0; loading = true; result = nil; failures = []
         let all = background
         Task.detached {
             let l = Cleaner.leftovers(for: a) + Cleaner.systemLeftovers(for: a), size = FileSize.of(a.url)
@@ -146,17 +148,43 @@ final class UninstallerState: ObservableObject {
     }
 
     func uninstall() async {
-        guard let a = selected else { return }
+        guard let a = selected, !working else { return }
+        working = true
+        defer { working = false }
+        failures = []
+        let files = leftovers.filter(\.selected).map(\.url)
+        let items = appBackground.filter(\.selected)
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID) { app.terminate() }
-        try? await Task.sleep(nanoseconds: 800_000_000)
-        let bg = await Cleaner.removeBackground(appBackground.filter(\.selected))
-        let urls = [a.url] + leftovers.filter(\.selected).map(\.url)
-        let r = await Cleaner.moveToTrash(urls)
-        result = "\(a.name): \(r.moved + bg.moved)개 항목을 휴지통으로 옮겼습니다."
-            + (bg.moved > 0 ? " 백그라운드 항목 \(bg.moved)개는 중지 후 제거했습니다." : "")
-            + (r.failed.count + bg.failed > 0 ? " \(r.failed.count + bg.failed)개 실패." : "")
+        // Finder는 실행 중인 앱을 옮기지 않으므로 종료될 때까지 최대 5초 기다린다.
+        for _ in 0..<25 {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).isEmpty { break }
+        }
+        // 앱 본체를 옮기지 못하면 설정과 데이터도 그대로 둔다. (앱은 남고 데이터만 지워지는 일을 막음)
+        let body = await Cleaner.moveToTrash([a.url], askFinder: true)
+        guard body.failed.isEmpty else {
+            result = "\(a.name): 앱을 휴지통으로 옮기지 못해 관련 파일도 그대로 두었습니다."
+            failures = body.failed
+            return
+        }
+        let bg = await Cleaner.removeBackground(items)
+        let r = await Cleaner.moveToTrash(files, askFinder: true)
+        result = "\(a.name): 앱과 관련 항목 \(r.moved + bg.moved)개를 휴지통으로 옮겼습니다."
+            + (r.failed.isEmpty ? "" : " 관련 파일 \(r.failed.count)개는 옮기지 못했습니다.")
+            + (bg.failed > 0 ? " 백그라운드 항목 \(bg.failed)개 실패" + (bg.error.map { "(\($0))" } ?? "") + "." : "")
+        failures = r.failed
         selected = nil; leftovers = []; appBackground = []
         loadApps()
+    }
+
+    /// 권한을 허용한 뒤 남은 항목만 다시 옮긴다.
+    func retryFailures() async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        let r = await Cleaner.moveToTrash(failures.map(\.url), askFinder: true)
+        result = "남은 항목 \(r.moved)개를 휴지통으로 옮겼습니다." + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
+        failures = r.failed
     }
 
     func removeBackground() async {
@@ -167,10 +195,14 @@ final class UninstallerState: ObservableObject {
     }
 
     func removeOrphans() async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
         let urls = orphans.filter(\.selected).map(\.url)
-        let r = await Cleaner.moveToTrash(urls)
-        result = "잔여 파일 \(r.moved)개를 휴지통으로 옮겼습니다."
-        scanOrphans()
+        let r = await Cleaner.moveToTrash(urls, askFinder: true)
+        scanOrphans()   // result를 지우므로 결과 문구보다 먼저 부른다
+        result = "잔여 파일 \(r.moved)개를 휴지통으로 옮겼습니다." + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
+        failures = r.failed
     }
 }
 
@@ -185,7 +217,11 @@ struct UninstallerPage: View {
     }
 
     var body: some View {
-        if let r = s.result { Label(r, systemImage: "checkmark.circle").foregroundStyle(.green) }
+        if let r = s.result {
+            Label(r, systemImage: s.failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
+                .foregroundStyle(s.failures.isEmpty ? .green : .orange)
+        }
+        if !s.failures.isEmpty { TrashFailureCard(state: s) }
         HStack(alignment: .top, spacing: 14) {
             Card(title: "설치된 앱 (\(s.apps.count))") {
                 TextField("검색", text: $s.search).textFieldStyle(.roundedBorder)
@@ -228,7 +264,7 @@ struct UninstallerPage: View {
                         ForEach($s.appBackground) { $b in BackgroundRow(item: $b) }
                     }
                     Button("앱과 관련 파일 삭제…") { confirmApp = true }
-                        .buttonStyle(.borderedProminent).tint(.red).disabled(s.loading)
+                        .buttonStyle(.borderedProminent).tint(.red).disabled(s.loading || s.working)
                 } else {
                     Text("앱을 선택하면 설정·캐시·컨테이너 등 함께 지울 관련 파일을 찾아 보여줍니다. Apple 기본 앱은 목록에서 제외됩니다.")
                         .foregroundStyle(.secondary)
@@ -261,7 +297,7 @@ struct UninstallerPage: View {
         .onAppear { if s.apps.isEmpty { s.loadApps() } }
         .sheet(isPresented: $confirmApp) {
             ReviewSheet(title: "\(s.selected?.name ?? "앱") 삭제 확인",
-                        message: "아래 항목을 확인한 뒤 삭제하세요. 앱이 실행 중이면 먼저 종료하고, 백그라운드 항목은 중지한 뒤 휴지통으로 옮깁니다.",
+                        message: "아래 항목을 확인한 뒤 삭제하세요. 앱이 실행 중이면 먼저 종료하고, 백그라운드 항목은 중지한 뒤 휴지통으로 옮깁니다. 관리자 소유 항목은 Finder가 관리자 암호를 물을 수 있습니다.",
                         rows: (s.selected.map { [ReviewRow(name: $0.name + ".app", detail: "앱 본체 · " + Fmt.bytes(Double(s.appSize)), path: $0.url.path)] } ?? [])
                             + s.leftovers.filter(\.selected).map { ReviewRow(name: $0.name, detail: "관련 파일 · " + Fmt.bytes(Double($0.size)), path: $0.url.path) }
                             + s.appBackground.filter(\.selected).map { ReviewRow(name: $0.label, detail: $0.kind.rawValue + ($0.needsAdmin ? " · 관리자 암호 필요" : ""), path: $0.url.path) },
@@ -278,6 +314,46 @@ struct UninstallerPage: View {
                         message: "이름으로만 판별한 항목입니다. 사용 중인 앱의 파일이 아닌지 확인하세요.",
                         rows: s.orphans.filter(\.selected).map { ReviewRow(name: $0.name, detail: Fmt.bytes(Double($0.size)), path: $0.url.path) },
                         action: "휴지통으로 이동") { Task { await s.removeOrphans() } }
+        }
+    }
+}
+
+/// 옮기지 못한 항목과 이유, 권한 설정으로 가는 버튼
+struct TrashFailureCard: View {
+    @ObservedObject var state: UninstallerState
+
+    var body: some View {
+        Card(title: "옮기지 못한 항목 (\(state.failures.count))") {
+            ForEach(state.failures) { f in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(f.url.path).lineLimit(1).truncationMode(.middle)
+                        Text(f.message).font(.caption).foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([f.url]) } label: { Image(systemName: "magnifyingglass") }
+                        .buttonStyle(.borderless).help("Finder에서 보기")
+                        .accessibilityLabel("Finder에서 보기")
+                }
+                .font(.callout)
+            }
+            if state.failures.contains(where: \.needsPrivacyPermission) {
+                Text("시스템 설정 > 개인정보 보호 및 보안에서 위에 적힌 권한을 Corewise에 허용하고 Corewise를 다시 열어 주세요. 앱은 이미 지웠고 관련 파일만 남았다면 아래 '삭제된 앱의 잔여 파일'에서 찾아 지울 수 있습니다.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                if state.failures.contains(where: \.needsPrivacyPermission) {
+                    Button("개인정보 보호 설정 열기") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+                // 앱 본체를 옮기지 못했으면 선택이 남아 있으므로 삭제 버튼으로 처음부터 다시 한다.
+                if state.selected == nil {
+                    Button("남은 항목 다시 시도") { Task { await state.retryFailures() } }.disabled(state.working)
+                }
+            }
         }
     }
 }
