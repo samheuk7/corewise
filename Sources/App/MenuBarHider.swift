@@ -130,9 +130,11 @@ final class MenuBarHider: NSObject, ObservableObject {
         toggle = t
         sepHidden = makeItem("CorewiseHiderSeparator")
         sepHidden?.button?.toolTip = "⌘+드래그로 이 선 왼쪽에 둔 아이콘이 숨겨집니다"
+        sepHidden?.button?.setAccessibilityLabel("숨김 구분선")
         if alwaysHiddenEnabled {
             sepAlways = makeItem("CorewiseHiderAlways")
             sepAlways?.button?.toolTip = "이 선 왼쪽 아이콘은 ⌥클릭할 때만 보입니다"
+            sepAlways?.button?.setAccessibilityLabel("항상 숨김 구분선")
         }
         startWatching()
         registerHotkey()

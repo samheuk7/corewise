@@ -399,6 +399,8 @@ struct SettingsPage: View {
                     Spacer()
                     Button(role: .destructive) { model.boostApps.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
+                        .help("목록에서 빼기")
+                        .accessibilityLabel("\(id) 목록에서 빼기")
                 }
             }
             HStack {

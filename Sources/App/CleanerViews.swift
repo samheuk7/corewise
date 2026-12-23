@@ -91,6 +91,7 @@ struct ItemRow: View {
             Text(item.name).lineLimit(1).truncationMode(.middle)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
                 .buttonStyle(.borderless).help(item.url.path)
+                .accessibilityLabel("Finder에서 보기")
             Spacer()
             Text(Fmt.bytes(Double(item.size))).monospacedDigit().foregroundStyle(.secondary)
         }
@@ -294,6 +295,7 @@ struct BackgroundRow: View {
             }
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
                 .buttonStyle(.borderless).help(item.program ?? item.url.path)
+                .accessibilityLabel("Finder에서 보기")
             Spacer()
             if item.needsAdmin { Image(systemName: "lock.fill").foregroundStyle(.tertiary).help("관리자 암호 필요") }
         }
@@ -335,6 +337,8 @@ struct ReviewSheet: View {
                     Spacer()
                     Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.path)]) } label: { Image(systemName: "magnifyingglass") }
                         .buttonStyle(.borderless)
+                        .help("Finder에서 보기")
+                        .accessibilityLabel("Finder에서 보기")
                 }
             }
             .frame(minHeight: 220)

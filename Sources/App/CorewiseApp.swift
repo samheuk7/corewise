@@ -69,6 +69,7 @@ struct CorewiseApp: App {
             MenuView(model: model)
         } label: {
             Image(nsImage: labelImage)
+                .accessibilityLabel(accessibilitySummary)
         }
         .menuBarExtraStyle(.window)
     }
@@ -91,6 +92,23 @@ struct CorewiseApp: App {
         }
         if out.isEmpty { out.append(BarItem(symbol: "gauge.with.dots.needle.67percent", value: "")) }
         return out
+    }
+
+    /// 메뉴바 그림은 글자가 아니라 이미지라서, VoiceOver에는 같은 값을 문장으로 읽어 줌
+    var accessibilitySummary: String {
+        func name(_ i: BarItem) -> String {
+            if let t = i.text { return t }
+            switch i.symbol {
+            case "thermometer.medium": return "CPU 온도"
+            case "fan": return "팬"
+            case "internaldrive": return "디스크 사용"
+            case "arrow.down": return "받기"
+            case "arrow.up": return "보내기"
+            default: return i.symbol.hasPrefix("battery") ? "배터리" : ""
+            }
+        }
+        let parts = items.map { i in [name(i), i.value].filter { !$0.isEmpty }.joined(separator: " ") }.filter { !$0.isEmpty }
+        return (["Corewise"] + parts).joined(separator: ", ")
     }
 
     /// 템플릿 이미지로 렌더링 → 메뉴바 밝은/어두운 모드에 자동 대응
