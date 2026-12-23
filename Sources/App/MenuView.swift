@@ -37,6 +37,7 @@ struct MenuView: View {
                 Tile(icon: "arrow.up.circle", title: "업로드", value: Fmt.shortRate(model.network.up) + "/s",
                      sub: model.network.interface, history: model.upHistory.values, color: .pink)
             }
+            InternetMenuSection(model: model)
 
             Divider()
             // 터보는 Intel Mac에서, 데몬이 커널 확장을 쓸 수 없다고 알리지 않은 경우에만

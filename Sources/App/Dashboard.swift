@@ -2,19 +2,19 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview, cpu, memory, gpu, storage, battery, fans, displays, cleaner, uninstaller, settings
+    case overview, cpu, memory, gpu, storage, internet, battery, fans, displays, cleaner, uninstaller, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "개요"; case .cpu: return "CPU"; case .memory: return "메모리"; case .gpu: return "GPU"
-        case .storage: return "저장소·네트워크"; case .battery: return "배터리"; case .fans: return "팬·온도"; case .displays: return "디스플레이"
+        case .storage: return "저장소·네트워크"; case .internet: return "인터넷"; case .battery: return "배터리"; case .fans: return "팬·온도"; case .displays: return "디스플레이"
         case .cleaner: return "불필요한 파일 정리"; case .uninstaller: return "앱 제거"; case .settings: return "설정"
         }
     }
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"; case .cpu: return "cpu"; case .memory: return "memorychip"
-        case .gpu: return "cpu.fill"; case .storage: return "internaldrive"; case .battery: return "battery.75percent"
+        case .gpu: return "cpu.fill"; case .storage: return "internaldrive"; case .internet: return "network"; case .battery: return "battery.75percent"
         case .fans: return "fan"; case .displays: return "display.2"; case .cleaner: return "sparkles"; case .uninstaller: return "trash"; case .settings: return "gearshape"
         }
     }
@@ -27,7 +27,7 @@ struct DashboardView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: Binding(get: { page }, set: { if let p = $0 { page = p } })) {
-                Section("모니터링") { ForEach([Page.overview, .cpu, .memory, .gpu, .storage]) { link($0) } }
+                Section("모니터링") { ForEach([Page.overview, .cpu, .memory, .gpu, .storage, .internet]) { link($0) } }
                 Section("제어") { ForEach([Page.fans, .battery, .displays]) { link($0) } }
                 Section("정리") { ForEach([Page.cleaner, .uninstaller]) { link($0) } }
                 Section { link(.settings) }
@@ -47,6 +47,7 @@ struct DashboardView: View {
                     case .memory: MemoryPage(model: model)
                     case .gpu: GPUPage(model: model)
                     case .storage: StoragePage(model: model)
+                    case .internet: InternetPage()
                     case .battery: BatteryPage(model: model)
                     case .fans: FansPage(model: model)
                     case .displays: DisplaysPage()

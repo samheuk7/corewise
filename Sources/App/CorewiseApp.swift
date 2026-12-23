@@ -55,6 +55,7 @@ struct BarLabelView: View {
 @main
 struct CorewiseApp: App {
     @StateObject private var model = AppModel()
+    @StateObject private var internet = InternetMonitor.shared
     @AppStorage("bar.cpu") var barCPU = true
     @AppStorage("bar.mem") var barMem = true
     @AppStorage("bar.gpu") var barGPU = false
@@ -76,6 +77,8 @@ struct CorewiseApp: App {
 
     var items: [BarItem] {
         var out: [BarItem] = []
+        // 인터넷 감시가 켜져 있고 끊겼을 때만 맨 앞에 표시
+        if internet.current?.cause.affectsInternet == true { out.append(BarItem(symbol: "wifi.exclamationmark", value: "끊김", widest: "끊김")) }
         if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total), text: "CPU")) }
         if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio), text: "RAM")) }
         if barGPU { out.append(BarItem(symbol: "cube.transparent", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), text: "GPU")) }
@@ -99,6 +102,7 @@ struct CorewiseApp: App {
         func name(_ i: BarItem) -> String {
             if let t = i.text { return t }
             switch i.symbol {
+            case "wifi.exclamationmark": return "인터넷"
             case "thermometer.medium": return "CPU 온도"
             case "fan": return "팬"
             case "internaldrive": return "디스크 사용"

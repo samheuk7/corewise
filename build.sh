@@ -24,13 +24,14 @@ for A in "${ARCHS[@]}"; do
   SW=( -sdk $SDK -target $T -O -swift-version 5 -I Sources/CSMC -module-cache-path $OUT/mc-$A )
   $TC/swiftc "${SW[@]}" Sources/Shared/*.swift Sources/Daemon/main.swift $OUT/obj/smc-$A.o \
     -framework IOKit -o $OUT/obj/corewised-$A
-  $TC/swiftc "${SW[@]}" -parse-as-library Sources/Shared/*.swift Sources/App/*.swift $OUT/obj/smc-$A.o $OUT/obj/ddc-$A.o \
+  $TC/swiftc "${SW[@]}" -parse-as-library Sources/Shared/*.swift Sources/Internet/*.swift Sources/App/*.swift $OUT/obj/smc-$A.o $OUT/obj/ddc-$A.o \
     -framework IOKit -framework CoreGraphics -framework AppKit -framework SwiftUI -framework ServiceManagement -o $OUT/obj/Corewise-$A
 done
 $TC/lipo -create $OUT/obj/corewised-* -output $OUT/corewised
 $TC/lipo -create $OUT/obj/Corewise-* -output $APP/Contents/MacOS/Corewise
 cp Resources/Info.plist $APP/Contents/Info.plist
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
+cp Resources/carriers.json $APP/Contents/Resources/carriers.json
 # 앱이 관리자 암호 창으로 데몬을 직접 설치할 수 있게 데몬과 설치 스크립트를 함께 넣음 (서명 순서: 데몬 → 앱)
 # 서명 인증서: 키체인의 Developer ID / Apple Development 인증서가 있으면 그걸로 서명한다.
 # 임시 서명(ad-hoc)은 빌드마다 서명이 바뀌어 macOS가 폴더·알림 등 권한을 다시 묻는다.

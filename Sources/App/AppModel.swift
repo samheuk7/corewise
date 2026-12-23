@@ -76,6 +76,7 @@ final class AppModel: ObservableObject {
         refreshBoost()
         DisplayManager.shared.start()
         MenuBarHider.shared.start()
+        InternetMonitor.shared.startIfEnabled()
         wsObservers.append(NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { DisplayManager.shared.restore() }
         })

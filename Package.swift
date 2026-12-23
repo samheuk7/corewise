@@ -27,6 +27,18 @@ let package = Package(
             sources: coreSources,
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // Internet monitor: used only by the app, never compiled into the root daemon.
+        .target(
+            name: "CorewiseInternet",
+            path: "Sources/Internet",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .testTarget(
+            name: "CorewiseInternetTests",
+            dependencies: ["CorewiseInternet"],
+            path: "Tests/CorewiseInternetTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(
             name: "CorewiseCoreTests",
             dependencies: ["CorewiseCore"],

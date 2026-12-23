@@ -9,7 +9,7 @@
 <details>
 <summary><b>English</b></summary>
 
-Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding and a cleaner. Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops.
+Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, a cleaner and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops.
 
 - **Status:** beta. Checked on a MacBookPro16,4 (Intel). On Apple Silicon, fan and charge control is experimental and off by default (monitoring works).
 - **Install:** download `Corewise-<version>.pkg` from [Releases](https://github.com/samheuk7/corewise/releases) (one file for every Mac) and follow the installer. It installs the app and the daemon. The app isn't notarized yet: if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
@@ -25,6 +25,7 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 
 ## 기능
 - **모니터링** — CPU(코어별·상위 프로세스), 메모리(압력·스왑), GPU, 디스크(여유·읽기/쓰기), 네트워크, 배터리, 전체 온도 센서. 메뉴바 표시 항목 선택 가능
+- **인터넷 감시** — 10초마다 연결을 확인해 끊긴 시각과 구간(와이파이·유선, 공유기, 모뎀·회선, DNS)을 기록하고 알림. SK브로드밴드·KT·LG U+ 신고 문구와 월간 보고서, CSV 저장. 기본으로 꺼져 있으며 대시보드 **인터넷**에서 켭니다. 켜면 공유기와 DNS 서버, 외부 주소 3곳(1.1.1.1, 8.8.8.8, 9.9.9.9)이 응답하는지만 확인하고, 기록은 이 Mac의 `~/Library/Application Support/Corewise`에만 저장합니다. 통신사 공식 속도 측정을 대신하지 않으며, KT·LG U+ 회선에서는 아직 확인하지 못했습니다.
 - **팬 제어** — 시스템 자동/조용히/스마트/작업/고성능/최대/고정 속도 모드, 부하·부스트 앱 감지 선제 냉각
 - **터보 부스트 (Intel Mac)** — 켜기 / 끄기 / 건드리지 않음. 저전력 모드 대신 CPU 터보 비트를 직접 제어하므로 디스플레이 밝기가 바뀌지 않습니다. [Turbo Boost Switcher](https://github.com/rugarciap/Turbo-Boost-Switcher) 설치가 필요하고, 전환에 몇 초 걸립니다. Apple Silicon에는 터보 부스트가 없어 이 기능을 표시하지 않습니다.
 - **배터리** — 과충전 방지(충전 한도 50~100%, 메뉴바에서 바로 조절), 재충전 구간, 고온 시 충전 일시정지, 한도까지 방전, 1회 완충

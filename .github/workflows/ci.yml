@@ -50,6 +50,7 @@ jobs:
           plutil -lint Resources/local.corewise.daemon.plist
           test -x build/Corewise.app/Contents/Resources/install-daemon.sh
           test -x build/Corewise.app/Contents/Resources/corewised
+          test -f build/Corewise.app/Contents/Resources/carriers.json
           # Universal binary must contain both architectures
           lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q arm64
           lipo -info build/Corewise.app/Contents/MacOS/Corewise | grep -q x86_64
