@@ -23,8 +23,8 @@ struct MenuView: View {
                      sub: model.cpuTemp.map { String(format: "%.0f°C", $0) } ?? "온도 --", history: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total))
                 Tile(icon: "memorychip", title: "RAM", value: Fmt.pct(model.memory.usedRatio), sub: Fmt.bytes(model.memory.used),
                      history: model.memHistory.values, maxValue: 1, color: model.memory.pressure >= 2 ? .orange : .purple)
-                Tile(icon: "cube.transparent", title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0),
-                     sub: model.gpuTemp.map { String(format: "%.0f°C", $0) }, history: model.gpuHistory.values, maxValue: 1, color: .teal)
+                Tile(icon: GPUIcon.name, title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0),
+                     sub: model.gpuTemp.map { String(format: "%.0f°C", $0) }, history: model.gpuHistory.values, maxValue: 1, color: .blue)
                 Tile(icon: "fan", title: "팬", value: Metric.fanPercent(model.fans).map(Fmt.pct) ?? "없음",
                      sub: model.maxFanRPM.map { "\(Int($0)) RPM" }, history: model.fans.isEmpty ? [] : model.fanHistory.values, color: .blue)
                 Tile(icon: model.battery.present ? Metric.batterySymbol(model.battery.percent, charging: model.battery.charging) : "powerplug",
@@ -37,7 +37,6 @@ struct MenuView: View {
                 Tile(icon: "arrow.up.circle", title: "업로드", value: Fmt.shortRate(model.network.up) + "/s",
                      sub: model.network.interface, history: model.upHistory.values, color: .pink)
             }
-            InternetMenuSection(model: model)
 
             Divider()
             // 터보는 Intel Mac에서, 데몬이 커널 확장을 쓸 수 없다고 알리지 않은 경우에만
@@ -73,6 +72,8 @@ struct MenuView: View {
                 Label(error, systemImage: "lock").font(.caption2).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            InternetMenuSection(model: model)
 
             Divider()
             HStack {

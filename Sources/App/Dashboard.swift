@@ -14,7 +14,7 @@ enum Page: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"; case .cpu: return "cpu"; case .memory: return "memorychip"
-        case .gpu: return "cpu.fill"; case .storage: return "internaldrive"; case .internet: return "network"; case .battery: return "battery.75percent"
+        case .gpu: return GPUIcon.name; case .storage: return "internaldrive"; case .internet: return "network"; case .battery: return "battery.75percent"
         case .fans: return "fan"; case .displays: return "display.2"; case .cleaner: return "sparkles"; case .uninstaller: return "trash"; case .settings: return "gearshape"
         }
     }
@@ -64,7 +64,7 @@ struct DashboardView: View {
         .frame(minWidth: 820, minHeight: 560)
     }
 
-    func link(_ p: Page) -> some View { Label(p.title, systemImage: p.icon).tag(p) }
+    func link(_ p: Page) -> some View { Label { Text(p.title) } icon: { iconImage(p.icon) }.tag(p) }
 }
 
 struct Card<Content: View>: View {
@@ -92,8 +92,8 @@ struct OverviewPage: View {
                  history: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total))
             Tile(icon: "memorychip", title: "메모리", value: Fmt.pct(model.memory.usedRatio) + " · \(Fmt.bytes(model.memory.used))",
                  sub: pressureText(model.memory.pressure), history: model.memHistory.values, maxValue: 1, color: .purple)
-            Tile(icon: "cube.transparent", title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), sub: model.gpus.map(\.name).joined(separator: ", "),
-                 history: model.gpuHistory.values, maxValue: 1, color: .teal)
+            Tile(icon: GPUIcon.name, title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), sub: model.gpus.map(\.name).joined(separator: ", "),
+                 history: model.gpuHistory.values, maxValue: 1, color: .blue)
             Tile(icon: "thermometer.medium", title: "CPU 온도", value: model.cpuTemp.map { String(format: "%.1f°C", $0) } ?? "--",
                  sub: model.gpuTemp.map { String(format: "GPU %.1f°C", $0) }, history: model.tempHistory.values, maxValue: 105, color: .orange)
             Tile(icon: "fan", title: "팬", value: Metric.fanPercent(model.fans).map(Fmt.pct) ?? "팬 없음", sub: model.maxFanRPM.map { "\(Int($0)) RPM · \(model.config.mode.title)" },
@@ -188,11 +188,11 @@ struct GPUPage: View {
     @ObservedObject var model: AppModel
     var body: some View {
         Card(title: "GPU 사용률") {
-            Sparkline(values: model.gpuHistory.values, maxValue: 1, color: .teal).frame(height: 80)
+            Sparkline(values: model.gpuHistory.values, maxValue: 1, color: .blue).frame(height: 80)
             ForEach(model.gpus) { g in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text(g.name); Spacer(); Text(Fmt.pct(g.utilization)).monospacedDigit() }
-                    Bar(value: g.utilization, color: .teal)
+                    Bar(value: g.utilization, color: .blue)
                 }
             }
             if model.gpus.isEmpty { Text("GPU 정보를 읽을 수 없습니다.").foregroundStyle(.secondary) }
@@ -385,7 +385,7 @@ struct SettingsPage: View {
         Card(title: "메뉴바 표시 항목") {
             Toggle(isOn: $barCPU) { Label("CPU 사용률 %", systemImage: "cpu") }
             Toggle(isOn: $barMem) { Label("RAM 사용률 %", systemImage: "memorychip") }
-            Toggle(isOn: $barGPU) { Label("GPU 사용률 %", systemImage: "cube.transparent") }
+            Toggle(isOn: $barGPU) { Label { Text("GPU 사용률 %") } icon: { iconImage(GPUIcon.name) } }
             Toggle(isOn: $barFan) { Label("팬 속도 % (최대 대비)", systemImage: "fan") }
             Toggle(isOn: $barDisk) { Label("저장소 사용률 %", systemImage: "internaldrive") }
             Toggle(isOn: $barBattery) { Label("배터리 %", systemImage: "battery.75percent") }

@@ -6,7 +6,7 @@ struct BarItem: Hashable {
     var value: String
     /// 가장 긴 값 기준 고정 폭 → 숫자가 바뀌어도 메뉴바가 흔들리지 않음
     var widest: String = "100%"
-    /// 아이콘 대신 쓰는 짧은 글자 라벨 (CPU / RAM / GPU)
+    /// 아이콘 오른쪽에 붙는 짧은 글자 라벨 (CPU / RAM / GPU)
     var text: String? = nil
 }
 
@@ -34,6 +34,8 @@ struct BarLabelView: View {
             ForEach(items, id: \.self) { i in
                 HStack(spacing: 2) {
                     if let t = i.text {
+                        // 글자까지 있어 폭이 늘지 않도록 아이콘을 조금 작게
+                        iconImage(i.symbol, width: 14).font(.system(size: 10, weight: .medium))
                         Text(t).font(.system(size: 9, weight: .bold)).baselineOffset(0.5)
                     } else {
                         Image(systemName: i.symbol).font(.system(size: 11.5, weight: .medium))
@@ -81,7 +83,7 @@ struct CorewiseApp: App {
         if internet.current?.cause.affectsInternet == true { out.append(BarItem(symbol: "wifi.exclamationmark", value: "끊김", widest: "끊김")) }
         if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total), text: "CPU")) }
         if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio), text: "RAM")) }
-        if barGPU { out.append(BarItem(symbol: "cube.transparent", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), text: "GPU")) }
+        if barGPU { out.append(BarItem(symbol: GPUIcon.name, value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), text: "GPU")) }
         if barTemp, let t = model.cpuTemp { out.append(BarItem(symbol: "thermometer.medium", value: String(format: "%.0f°", t), widest: "100°")) }
         if barFan, let f = Metric.fanPercent(model.fans) { out.append(BarItem(symbol: "fan", value: Fmt.pct(f))) }
         if barDisk { out.append(BarItem(symbol: "internaldrive", value: Fmt.pct(model.disk.usedRatio))) }

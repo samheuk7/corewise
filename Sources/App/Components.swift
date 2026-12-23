@@ -41,6 +41,54 @@ struct Bar: View {
     }
 }
 
+/// 그래픽카드 모양 아이콘. SF Symbols에 알맞은 그림이 없어 직접 그린다.
+enum GPUIcon {
+    static let name = "corewise.gpu"
+
+    /// 18×13 좌표에 그린 뒤 폭에 맞춰 줄인다. 템플릿 이미지라 주변 글자색을 따라간다.
+    static func image(width: CGFloat) -> NSImage {
+        let scale = width / 18
+        let image = NSImage(size: NSSize(width: width, height: 13 * scale), flipped: true) { _ in
+            let transform = NSAffineTransform()
+            transform.scale(by: scale)
+            transform.concat()
+            NSColor.black.set()
+
+            // 왼쪽 고정 브래킷
+            let bracket = NSBezierPath()
+            bracket.move(to: NSPoint(x: 0.7, y: 0.8))
+            bracket.line(to: NSPoint(x: 2.2, y: 0.8))
+            bracket.line(to: NSPoint(x: 2.2, y: 12.3))
+            bracket.lineWidth = 1.3
+            bracket.lineCapStyle = .round
+            bracket.lineJoinStyle = .round
+            bracket.stroke()
+
+            // 기판과 팬 두 개
+            let board = NSBezierPath(roundedRect: NSRect(x: 2.2, y: 2.2, width: 15.1, height: 7.8), xRadius: 1.4, yRadius: 1.4)
+            board.lineWidth = 1.3
+            board.stroke()
+            for x in [6.4, 13.1] {
+                let fan = NSBezierPath(ovalIn: NSRect(x: x - 2, y: 4.1, width: 4, height: 4))
+                fan.lineWidth = 1.2
+                fan.stroke()
+            }
+
+            // 슬롯 단자
+            NSBezierPath(rect: NSRect(x: 4.6, y: 10.6, width: 7.4, height: 1.6)).fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "GPU"
+        return image
+    }
+}
+
+/// 이름에 맞는 아이콘. GPU만 직접 그린 그림이고 나머지는 SF Symbols다.
+func iconImage(_ name: String, width: CGFloat = 18) -> Image {
+    name == GPUIcon.name ? Image(nsImage: GPUIcon.image(width: width)) : Image(systemName: name)
+}
+
 /// 요약 타일 — 모든 타일이 같은 크기·구성(제목 / 값 / 보조 / 그래프 또는 막대)
 struct Tile: View {
     var icon: String? = nil
@@ -56,7 +104,7 @@ struct Tile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                if let icon { Image(systemName: icon).foregroundStyle(color).frame(width: 14) }
+                if let icon { iconImage(icon).foregroundStyle(color).frame(width: icon == GPUIcon.name ? 18 : 14) }
                 Text(title).lineLimit(1)
             }
             .font(.caption).foregroundStyle(.secondary)
