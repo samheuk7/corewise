@@ -4,6 +4,8 @@ import ServiceManagement
 
 @MainActor
 final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
     // 팬·온도
     @Published var fans: [FanInfo] = []
     @Published var sensors: [SensorReading] = []
@@ -34,6 +36,8 @@ final class AppModel: ObservableObject {
     /// 설정을 저장하지 못한 이유 (관리자가 아닌 계정 등). 메뉴바 창·대시보드에 표시.
     @Published var configSaveError: String?
     private var revertingConfig = false
+    /// 사용자가 바꾼 것이 아닌 저장(실행 직후, 부스트 앱 감지)은 실패해도 오류를 띄우지 않음
+    private var automaticChange = false
     @Published var boostApps: [String] {
         didSet { UserDefaults.standard.set(boostApps, forKey: "boostApps"); refreshBoost() }
     }
@@ -42,6 +46,7 @@ final class AppModel: ObservableObject {
     @Published var daemonInstallState: DaemonInstaller.State = DaemonInstaller.state()
     @Published var daemonBlocked = DaemonInstaller.isBlocked()
     @Published var daemonInstallError: String?
+    @Published var uninstallError: String?
     /// 데몬 응답이 끊긴 시각 (부팅 후 경과 시간 기준, 잠자기 제외). 응답 중이면 nil.
     private var daemonSilentSince: TimeInterval?
 
@@ -68,18 +73,21 @@ final class AppModel: ObservableObject {
     }
     var maxFanRPM: Double? { fans.map(\.actual).max() }
 
-    init() {
-        var loaded = FanConfig()
+    private init() {
+        // 처음 설치했을 때는 사용자가 고르기 전까지 아무것도 제어하지 않음
+        var loaded = FanConfig.untouched
+        var stored: FanConfig?
         if let d = try? Data(contentsOf: Paths.config), let c = try? JSON.dec.decode(FanConfig.self, from: d) {
             loaded = c
+            stored = c
         }
+        loaded.appPath = Bundle.main.bundlePath
         // Apple Silicon에는 터보 제어가 없으므로 예전에 저장한 터보 설정은 "건드리지 않음"으로 정리
         if !Machine.supportsTurbo, loaded.turbo != .system { loaded.turbo = .system }
         config = loaded
         boostApps = UserDefaults.standard.stringArray(forKey: "boostApps") ?? Self.defaultBoostApps
         do { try SMC.shared.open() } catch { smcError = "\(error)" }
-        saveConfig()
-        setupLoginItemOnce()
+        if loaded != stored { automatically { saveConfig() } }
         refresh()
         refreshBoost()
         DisplayManager.shared.start()
@@ -104,23 +112,27 @@ final class AppModel: ObservableObject {
         tick += 1
         // 메뉴바 창·대시보드가 닫혀 있으면 메뉴바에 보이는 값만 읽음 (프로세스 목록·전체 센서·GPU는 창에서만 보임)
         let full = UIVisibility.anyWindowOpen
-        func bar(_ key: String, _ def: Bool) -> Bool { full || (UserDefaults.standard.object(forKey: key) as? Bool ?? def) }
-        if bar("bar.fan", true) { fans = Fans.readAll() }
+        // 숨긴 값도 10초마다 한 번은 읽어 1시간 그래프를 채움
+        let periodic = tick % 5 == 0
+        func bar(_ key: String, _ def: Bool) -> Bool { full || periodic || (UserDefaults.standard.object(forKey: key) as? Bool ?? def) }
+        let readFan = bar("bar.fan", BarDefaults.fan), readGPU = bar("bar.gpu", BarDefaults.gpu)
+        let readDisk = bar("bar.disk", BarDefaults.disk), readNet = bar("bar.net", BarDefaults.net)
+        if readFan { fans = Fans.readAll() }
         sensors = full ? Sensors.readAll() : Sensors.read(groups: Sensors.controlGroups)
         cpuTemp = Sensors.cpuTemp(sensors)
         gpuTemp = Sensors.gpuTemp(sensors)
         cpu = cpuSampler.sample()
         memory = MemorySampler.sample()
-        if bar("bar.gpu", false) { gpus = GPUSampler.sample() }
-        if bar("bar.disk", true) { disk = diskSampler.sample() }
-        if bar("bar.net", true) { network = netSampler.sample() }
-        if bar("bar.battery", false) || config.battery.topUp { battery = BatteryInfo.read() }
+        if readGPU { gpus = GPUSampler.sample() }
+        if readDisk { disk = diskSampler.sample() }
+        if readNet { network = netSampler.sample() }
+        if bar("bar.battery", BarDefaults.battery) || config.battery.topUp { battery = BatteryInfo.read() }
         if full { processes = procSampler.sample() }
         cpuHistory.add(cpu.total); memHistory.add(memory.usedRatio)
-        gpuHistory.add(gpus.map(\.utilization).max() ?? 0)
-        tempHistory.add(cpuTemp ?? 0); fanHistory.add(maxFanRPM ?? 0)
-        downHistory.add(network.down); upHistory.add(network.up)
-        readHistory.add(disk.readRate); writeHistory.add(disk.writeRate)
+        gpuHistory.add(gpus.map(\.utilization).max() ?? 0, fresh: readGPU)
+        tempHistory.add(cpuTemp ?? 0, fresh: cpuTemp != nil); fanHistory.add(maxFanRPM ?? 0, fresh: readFan)
+        downHistory.add(network.down, fresh: readNet); upHistory.add(network.up, fresh: readNet)
+        readHistory.add(disk.readRate, fresh: readDisk); writeHistory.add(disk.writeRate, fresh: readDisk)
         if let d = try? Data(contentsOf: Paths.status) { daemon = try? JSON.dec.decode(DaemonStatus.self, from: d) }
         if daemonAlive { daemonSilentSince = nil }
         else if daemonSilentSince == nil { daemonSilentSince = ProcessInfo.processInfo.systemUptime }
@@ -153,7 +165,13 @@ final class AppModel: ObservableObject {
             .filter { $0.bundleIdentifier.map(set.contains) ?? false }
             .compactMap { $0.localizedName }
         let b = !runningBoostApps.isEmpty
-        if config.boost != b { config.boost = b }
+        if config.boost != b { automatically { config.boost = b } }
+    }
+
+    private func automatically(_ change: () -> Void) {
+        automaticChange = true
+        change()
+        automaticChange = false
     }
 
     func saveConfig() {
@@ -165,9 +183,9 @@ final class AppModel: ObservableObject {
             // 설정 폴더는 관리자 그룹만 쓸 수 있음 (root가 읽는 파일이라). 저장에 실패하면 화면도 저장된 값으로 되돌려,
             // 바뀐 것처럼 보이지만 실제로는 적용되지 않는 일이 없게 함.
             let fm = FileManager.default
-            configSaveError = fm.fileExists(atPath: Paths.configDir.path) && !fm.isWritableFile(atPath: Paths.configDir.path)
+            if !automaticChange { configSaveError = fm.fileExists(atPath: Paths.configDir.path) && !fm.isWritableFile(atPath: Paths.configDir.path)
                 ? "이 계정은 관리자가 아니라서 팬·충전·터보 설정을 바꿀 수 없습니다. 관리자 계정으로 로그인해 바꾸세요."
-                : "설정을 저장하지 못했습니다: \(error.localizedDescription)"
+                : "설정을 저장하지 못했습니다: \(error.localizedDescription)" }
             if let d = try? Data(contentsOf: Paths.config), let saved = try? JSON.dec.decode(FanConfig.self, from: d), saved != config {
                 revertingConfig = true
                 config = saved
@@ -176,12 +194,23 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 첫 실행 때 한 번만 로그인 항목에 자동 등록 (이후엔 사용자의 설정을 존중)
-    private func setupLoginItemOnce() {
-        let key = "didSetupLoginItem"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        if SMAppService.mainApp.status != .enabled { setLaunchAtLogin(true) }
+    /// 앱, 제어 데몬, 로그인 항목을 모두 제거하고 앱을 끝냄. 취소하거나 실패하면 그대로 둠.
+    func uninstallCorewise() {
+        daemonInstallError = nil
+        let hadLoginItem = launchAtLogin
+        if hadLoginItem { setLaunchAtLogin(false) }
+        switch DaemonInstaller.uninstall() {
+        case .done:
+            // 응용 프로그램 폴더가 아닌 곳에서 실행했다면 그 앱도 휴지통으로 옮김
+            let app = Bundle.main.bundleURL
+            if FileManager.default.fileExists(atPath: app.path) { try? FileManager.default.trashItem(at: app, resultingItemURL: nil) }
+            NSApp.terminate(nil)
+        case .cancelled:
+            if hadLoginItem { setLaunchAtLogin(true) }
+        case .failed(let message):
+            if hadLoginItem { setLaunchAtLogin(true) }
+            uninstallError = message
+        }
     }
 
     func setLaunchAtLogin(_ on: Bool) {

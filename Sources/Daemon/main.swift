@@ -108,7 +108,12 @@ final class Controller {
     let fanCount = Fans.count()
     let hasModeKey: Bool
     let hasTestKey: Bool
-    var config = FanConfig()
+    /// 앱이 설정을 저장하기 전에는 아무것도 제어하지 않음
+    var saved = FanConfig.untouched
+    /// 지금 적용할 설정. 앱이 지워졌으면 저장된 설정 대신 macOS 기본 동작을 따름.
+    var config: FanConfig { appGone ? .untouched : saved }
+    var presence = AppPresence()
+    var appGone = false
     var configMTime: Date?
     var manualActive = false
     var cpuEMA: Double?
@@ -309,11 +314,22 @@ final class Controller {
         guard let size = attrs[.size] as? Int, size < 4096,
               let d = try? Data(contentsOf: Paths.config),
               let c = try? JSON.dec.decode(FanConfig.self, from: d) else { return }
-        if c != config { print("설정 변경: \(c.mode.rawValue) boost=\(c.boost)") }
-        let batteryChanged = c.battery != config.battery
-        config = c
+        if c != saved { print("설정 변경: \(c.mode.rawValue) boost=\(c.boost)") }
+        let batteryChanged = c.battery != saved.battery
+        saved = c
         topUp.configLoaded(requested: c.battery.topUp)
         if batteryChanged, tick > 1 { batteryStep() }   // 5초를 기다리지 않고 바로 적용
+    }
+
+    /// 앱이 지워졌는지 30초마다 확인
+    func checkApp() {
+        let installed = ["/Applications/Corewise.app", saved.appPath].compactMap { $0 }.contains { !AppPresence.isMissing($0) }
+        let gone = presence.isGone(running: installed || Controller.isAppRunning(), installed: installed,
+                                   now: ProcessInfo.processInfo.systemUptime)
+        guard gone != appGone else { return }
+        print(gone ? "Corewise 앱이 없어 팬·충전·터보 제어를 macOS에 돌려줍니다." : "Corewise 앱을 다시 찾아 제어를 시작합니다.")
+        appGone = gone
+        batteryStep()
     }
 
     /// Apple Silicon: 팬·충전 쓰기는 직접 켠 경우에만 (Machine.smcWritesAllowed). 5초마다 다시 확인.
@@ -354,6 +370,7 @@ final class Controller {
             }
             writesAllowed = allowed
         }
+        if tick % 30 == 2 { checkApp() }
         if tick % 5 == 1 { batteryStep() }
         // 터보: 설정이 바뀌면 즉시, 아니면 5초마다 상태 확인(배터리/전원 전환 반영)
         if tick % 5 == 3 || config.turbo != appliedTurbo { turboStep() }

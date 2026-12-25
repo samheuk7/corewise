@@ -25,7 +25,7 @@ struct FolderUsage: Sendable {
     var skipped: FileWalk.Skipped
     var total: Int64 { entries.reduce(0) { $0 + $1.size } }
 
-    static let largeFileSize: Int64 = 100 << 20
+    static let largeFileSize: Int64 = 100_000_000
     static let maxLargeFiles = 200
 
     /// 하드 링크는 한 번만 센다. progress는 지금까지 센 파일 수.

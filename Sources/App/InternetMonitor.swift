@@ -28,6 +28,7 @@ final class InternetMonitor: ObservableObject {
     private let store: IncidentStore
     private var tracker = IncidentTracker(interval: InternetMonitor.interval)
     private var baseline = Baseline()
+    private var saves = IncidentSaveThrottle()
     private var task: Task<Void, Never>?
     private var activity: NSObjectProtocol?
 
@@ -141,17 +142,22 @@ final class InternetMonitor: ObservableObject {
         } else {
             history.append(incident)
         }
+        guard saves.shouldSave(incident) else { return }
         do {
             try store.save(incident)
+            // 같은 장애를 여러 번 적은 줄을 한 줄로 줄인다.
+            if !incident.isOpen { try store.prune(before: Self.oldest) }
             saveFailed = false
         } catch {
             saveFailed = true
         }
     }
 
+    private static var oldest: Date { Date().addingTimeInterval(-90 * 86_400) }
+
     /// 90일이 지난 기록을 지우고, 장애 중에 앱이 꺼졌다면 마지막 기록 시각으로 닫는다.
     private func restoreHistory() {
-        try? store.prune(before: Date().addingTimeInterval(-90 * 86_400))
+        try? store.prune(before: Self.oldest)
         history = store.load()
         for index in history.indices where history[index].isOpen {
             history[index].isOpen = false

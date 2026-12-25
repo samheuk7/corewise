@@ -1,5 +1,18 @@
 import Foundation
 
+/// 장애가 이어지는 동안 파일에 쓰는 횟수를 줄인다. 원인이 바뀌면 바로, 아니면 1분마다 쓴다.
+struct IncidentSaveThrottle {
+    static let interval: TimeInterval = 60
+    private var last: (id: UUID, cause: Diagnosis, end: Date)?
+
+    mutating func shouldSave(_ incident: Incident) -> Bool {
+        if let last, last.id == incident.id, last.cause == incident.cause, incident.isOpen,
+           abs(incident.end.timeIntervalSince(last.end)) < Self.interval { return false }
+        last = (incident.id, incident.cause, incident.end)
+        return true
+    }
+}
+
 final class IncidentStore {
     private let fileURL: URL
     private let newline = Data([0x0A])

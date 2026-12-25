@@ -90,7 +90,7 @@ struct PolicyTests {
         #expect(demand(.system, cpu: 120) == D(nil, "시스템"))
     }
 
-    @Test(arguments: [FanMode.silent, .smart, .work, .performance, .max, .fixed])
+    @Test(arguments: [FanMode.silent, .smart, .work, .performance, .custom, .max, .fixed])
     func emergencyOverridesEveryManualMode(_ mode: FanMode) {
         // Even "fixed 0%" must go to full speed when overheating.
         #expect(demand(mode, cpu: 97, fixed: 0).value == 1)
@@ -109,7 +109,7 @@ struct PolicyTests {
         #expect(demand(.fixed, cpu: nil, fixed: 0) == D(nil, "센서 없음 → 시스템"))
     }
 
-    @Test(arguments: [FanMode.silent, .smart, .work, .performance, .fixed])
+    @Test(arguments: [FanMode.silent, .smart, .work, .performance, .custom, .fixed])
     func missingSensorFallsBackToSystem(_ mode: FanMode) {
         #expect(demand(mode, cpu: nil) == D(nil, "센서 없음 → 시스템"))
     }
@@ -172,6 +172,50 @@ struct PolicyTests {
                 }
             }
         }
+    }
+}
+
+@Suite("Custom curve")
+struct CustomCurveTests {
+    private func demand(_ percents: [Double], cpu: Double, load: Double = 0,
+                        machine: (offset: Double, emergency: Double) = intel) -> D {
+        var c = config(.custom, boost: true)
+        c.custom = CustomCurve(percents: percents)
+        let (v, name) = Policy.demand(config: c, cpu: cpu, gpu: nil, load: load,
+                                      curveOffset: machine.offset, emergencyTemp: machine.emergency)
+        return D(v, name)
+    }
+
+    @Test func followsTheUsersPoints() {
+        let p = [0.1, 0.2, 0.4, 0.6, 0.9]
+        #expect(demand(p, cpu: 40) == D(0.1, "내 커브"))
+        #expect(demand(p, cpu: 65) == D(0.3, "내 커브"))
+        #expect(demand(p, cpu: 95) == D(0.9, "내 커브"))
+        // Load and boost apps add nothing on top of what the user chose.
+        #expect(demand(p, cpu: 40, load: 0.95) == D(0.1, "내 커브"))
+        // The temperatures mean what the screen says on every chip.
+        #expect(demand(p, cpu: 65, machine: appleSilicon) == D(0.3, "내 커브"))
+    }
+
+    @Test func zeroCurveStillCoolsInAnEmergency() {
+        #expect(demand([0, 0, 0, 0, 0], cpu: 90).value == 0)
+        #expect(demand([0, 0, 0, 0, 0], cpu: 97) == D(1, "긴급 냉각"))
+    }
+
+    @Test func sanitizesBadValues() {
+        #expect(CustomCurve(percents: [-1, 0.5, 0.2, 3, 0.1]).percents == [0, 0.5, 0.5, 1, 1])
+        #expect(CustomCurve(percents: [0.5]).percents == CustomCurve().percents)
+        #expect(CustomCurve(percents: [0, .nan, 0, 0, 0]).percents == CustomCurve().percents)
+    }
+
+    @Test func movingOnePointKeepsTheCurveRising() {
+        var c = CustomCurve(percents: [0, 0.2, 0.4, 0.6, 0.8])
+        c.set(2, 0.7)
+        #expect(c.percents == [0, 0.2, 0.7, 0.7, 0.8])
+        c.set(3, 0.1)
+        #expect(c.percents == [0, 0.1, 0.1, 0.1, 0.8])
+        c.set(9, 1)
+        #expect(c.percents == [0, 0.1, 0.1, 0.1, 0.8])
     }
 }
 

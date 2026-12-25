@@ -2,17 +2,33 @@ import Darwin
 import Foundation
 import IOKit
 
-/// 최근 값 기록 (스파크라인용)
+/// 그래프에 보여 줄 기간
+enum GraphRange: String, CaseIterable, Identifiable {
+    case recent, hour
+    var id: String { rawValue }
+    var title: String { self == .recent ? "최근 2분" : "최근 1시간" }
+}
+
+/// 최근 값 기록: 2초마다 2분, 10초 평균으로 1시간
 struct History {
     private(set) var values: [Double] = []
-    let capacity: Int
-    init(_ capacity: Int = 60) { self.capacity = capacity }
-    mutating func add(_ v: Double) {
+    private(set) var hour: [Double] = []
+    private static let recentCount = 60, hourCount = 360, group = 5
+    private var sum = 0.0, fresh = 0, ticks = 0
+
+    /// `fresh`: 이번에 새로 읽은 값인지. 창이 닫혀 있어 읽지 않은 값은 1시간 평균에 넣지 않음.
+    mutating func add(_ v: Double, fresh isFresh: Bool = true) {
         values.append(v)
-        if values.count > capacity { values.removeFirst(values.count - capacity) }
+        if values.count > Self.recentCount { values.removeFirst() }
+        if isFresh { sum += v; fresh += 1 }
+        ticks += 1
+        guard ticks == Self.group else { return }
+        if fresh > 0 { hour.append(sum / Double(fresh)) } else if let last = hour.last { hour.append(last) }
+        if hour.count > Self.hourCount { hour.removeFirst() }
+        sum = 0; fresh = 0; ticks = 0
     }
-    var last: Double { values.last ?? 0 }
-    var max: Double { values.max() ?? 0 }
+
+    func points(_ range: GraphRange) -> [Double] { range == .recent ? values : hour }
 }
 
 // MARK: - CPU
@@ -224,19 +240,24 @@ final class ProcessSampler {
 // MARK: - 포맷
 
 enum Fmt {
+    /// 메모리 크기 (1GB = 1024MB, 활성 상태 보기와 같음)
     static func bytes(_ b: Double) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .memory)
     }
+    /// 파일과 저장 공간 크기 (1GB = 1000MB, Finder와 같음)
+    static func size(_ b: Double) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file)
+    }
     static func rate(_ b: Double) -> String {
-        b < 1024 ? "\(Int(b)) B/s" : ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .binary) + "/s"
+        b < 1000 ? "\(Int(b)) B/s" : ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file) + "/s"
     }
     /// 메뉴바용 짧은 속도 표기 (예: 820K, 12.4M)
     static func shortRate(_ b: Double) -> String {
         switch b {
-        case ..<1024: return "0K"
-        case ..<(1024 * 1024): return "\(Int(b / 1024))K"
-        case ..<(100 * 1024 * 1024): return String(format: "%.1fM", b / 1048576)
-        default: return "\(Int(b / 1048576))M"
+        case ..<1000: return "0K"
+        case ..<1_000_000: return "\(Int(b / 1000))K"
+        case ..<100_000_000: return String(format: "%.1fM", b / 1_000_000)
+        default: return "\(Int(b / 1_000_000))M"
         }
     }
     static func pct(_ r: Double) -> String { "\(Int((r * 100).rounded()))%" }

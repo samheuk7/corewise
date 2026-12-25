@@ -3,7 +3,8 @@
 # 팬과 충전(하드웨어에 저장된 충전 한도 포함)을 시스템 기본값으로 되돌립니다. 설정(/Users/Shared/Corewise)은 남겨 둡니다.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "sudo를 붙여 실행하세요: sudo $0"; exit 1; }
-pkill -x Corewise 2>/dev/null || true
+# 앱의 제거 버튼에서 부를 때는 결과를 받아야 하므로 앱을 끄지 않음 (앱이 스스로 끝냄)
+[ "${1:-}" = --from-app ] || pkill -x Corewise 2>/dev/null || true
 for L in local.corewise.app.daemon local.corewise.daemon; do   # 뒤의 것은 1.3.1까지 쓰던 이름
   launchctl bootout "system/$L" 2>/dev/null || true
   rm -f "/Library/LaunchDaemons/$L.plist"

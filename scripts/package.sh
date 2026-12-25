@@ -29,10 +29,7 @@ ROOT="$W/root"
 APP="$ROOT/Applications/Corewise.app"
 mkdir -p "$ROOT/Applications" "$W/scripts"
 ditto build/Corewise.app "$APP"
-# Uninstaller inside the app: sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh
-cp uninstall.sh "$APP/Contents/Resources/uninstall.sh"
-chmod 755 "$APP/Contents/Resources/uninstall.sh"
-codesign --force --preserve-metadata=identifier,entitlements,requirements,flags,runtime --sign "$IDENT" "$APP" >/dev/null 2>&1   # a file was added: sign again
+[ -x "$APP/Contents/Resources/uninstall.sh" ]   # build.sh puts the uninstaller inside the app
 codesign --verify --deep "$APP"
 
 # ---- .pkg ----
@@ -109,7 +106,7 @@ Corewise $V (Intel Mac · Apple Silicon Mac 모두 사용)
 
 Apple Silicon Mac에서는 팬·충전 제어가 아직 실험 단계라 꺼진 채로 시작합니다(온도·팬·배터리 보기는 됨).
 설치 파일(Corewise-$V.pkg)을 쓰면 2~3단계가 한 번에 끝납니다.
-제거: 터미널에서 sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh
+제거: 대시보드 > 설정 > Corewise 제거
 TXT
 DMG="dist/Corewise-$V.dmg"
 hdiutil create -quiet -volname "Corewise $V" -srcfolder "$DMG_DIR" -fs HFS+ -format UDZO -ov "$DMG"

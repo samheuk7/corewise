@@ -88,4 +88,22 @@ final class IncidentStoreTests: XCTestCase {
         try store.prune(before: now.addingTimeInterval(-90 * day))
         XCTAssertEqual(store.load(), [kept])
     }
+
+    func testOngoingIncidentIsSavedOncePerMinute() {
+        var throttle = IncidentSaveThrottle()
+        let start = date(1, 1, 0, 0)
+        var item = Incident(cause: .beyondRouter, spans: [DateSpan(start: start, end: start)], isOpen: true)
+        var saves = 0
+        for s in stride(from: 0.0, through: 600, by: 10) {
+            item.spans[0].end = start.addingTimeInterval(s)
+            if throttle.shouldSave(item) { saves += 1 }
+        }
+        XCTAssertEqual(saves, 11)
+        // 원인이 바뀌거나 끝나면 바로 저장
+        item.cause = .interfaceOnly(.wifi)
+        XCTAssertTrue(throttle.shouldSave(item))
+        XCTAssertFalse(throttle.shouldSave(item))
+        item.isOpen = false
+        XCTAssertTrue(throttle.shouldSave(item))
+    }
 }

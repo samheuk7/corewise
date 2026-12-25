@@ -31,7 +31,7 @@ struct MenuView: View {
                 Tile(icon: model.battery.present ? Metric.batterySymbol(model.battery.percent, charging: model.battery.charging) : "powerplug",
                      title: "배터리", value: model.battery.present ? "\(model.battery.percent)%" : "전원", sub: batterySub,
                      ratio: model.battery.present ? Double(model.battery.percent) / 100 : nil, color: .green)
-                Tile(icon: "internaldrive", title: "저장소", value: Fmt.pct(model.disk.usedRatio), sub: Fmt.bytes(model.disk.free) + " 여유",
+                Tile(icon: "internaldrive", title: "저장소", value: Fmt.pct(model.disk.usedRatio), sub: Fmt.size(model.disk.free) + " 여유",
                      ratio: model.disk.usedRatio, color: model.disk.usedRatio > 0.9 ? .red : .brown)
                 Tile(icon: "arrow.down.circle", title: "다운로드", value: Fmt.shortRate(model.network.down) + "/s",
                      sub: model.network.localIP, history: model.downHistory.values, color: .indigo)
@@ -71,6 +71,7 @@ struct MenuView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            UpdateRow()
             InternetMenuSection(model: model)
 
             Divider()

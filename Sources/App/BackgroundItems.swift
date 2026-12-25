@@ -105,6 +105,7 @@ extension Cleaner {
     }
 
     static func systemLeftovers(for app: AppEntry, installed: [AppEntry]) -> [CleanItem] {
+        guard !hasOtherCopy(app, installed: installed) else { return [] }
         let ids = installed.map(\.bundleID)
         var out: [CleanItem] = []
         for d in ["Application Support", "Caches", "Preferences"] {

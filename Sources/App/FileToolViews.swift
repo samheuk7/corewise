@@ -174,7 +174,7 @@ struct SpacePage: View {
             if let error = s.error { Text(error).foregroundStyle(.orange).font(.callout) }
             ResultLabel(text: s.result, failures: s.failures)
             if let usage = s.usage {
-                Row(label: "합계", value: Fmt.bytes(Double(usage.total)))
+                Row(label: "합계", value: Fmt.size(Double(usage.total)))
                 ForEach(usage.entries.prefix(100)) { entry in EntryRow(entry: entry, total: usage.total) { s.open(entry.path) } }
                 if usage.entries.count > 100 {
                     Text("큰 항목 100개만 표시합니다. (전체 \(usage.entries.count)개)").font(.caption).foregroundStyle(.secondary)
@@ -187,7 +187,7 @@ struct SpacePage: View {
                 Text("앱과 시스템이 관리하는 위치의 파일은 선택할 수 없습니다. \(cloudWarning)").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
-                    Text("선택 \(Fmt.bytes(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.allocated })))").monospacedDigit()
+                    Text("선택 \(Fmt.size(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.allocated })))").monospacedDigit()
                     Button("선택 항목 휴지통으로…") { confirm = true }.disabled(s.selectedFiles.isEmpty || s.working)
                 }
                 ForEach(usage.largeFiles) { file in
@@ -200,14 +200,14 @@ struct SpacePage: View {
                         RevealButton(path: file.path)
                         Spacer()
                         Text(file.stamp.modified.formatted(date: .numeric, time: .omitted)).foregroundStyle(.secondary)
-                        Text(Fmt.bytes(Double(file.stamp.allocated))).monospacedDigit()
+                        Text(Fmt.size(Double(file.stamp.allocated))).monospacedDigit()
                     }
                     .font(.callout)
                 }
             }
             .sheet(isPresented: $confirm) {
                 ReviewSheet(title: "큰 파일 옮기기 확인", message: "직접 만든 파일일 수 있으니 하나씩 확인하세요. \(cloudWarning)",
-                            rows: s.selectedFiles.map { ReviewRow(name: $0.name, detail: Fmt.bytes(Double($0.stamp.allocated)), path: $0.path) },
+                            rows: s.selectedFiles.map { ReviewRow(name: $0.name, detail: Fmt.size(Double($0.stamp.allocated)), path: $0.path) },
                             action: "휴지통으로 이동") { Task { await s.removeSelected() } }
             }
         }
@@ -230,7 +230,7 @@ private struct EntryRow: View {
             RevealButton(path: entry.path)
             Spacer()
             Bar(value: total > 0 ? Double(entry.size) / Double(total) : 0).frame(width: 120)
-            Text(Fmt.bytes(Double(entry.size))).monospacedDigit().frame(width: 90, alignment: .trailing)
+            Text(Fmt.size(Double(entry.size))).monospacedDigit().frame(width: 90, alignment: .trailing)
         }
         .font(.callout)
     }
@@ -254,7 +254,7 @@ final class DuplicatesState: ObservableObject {
     static let shared = DuplicatesState()
     static let maxShown = 200
     @Published private(set) var folder = FileManager.default.homeDirectoryForCurrentUser.path + "/Downloads"
-    @Published var minimumKB = 1024
+    @Published var minimumKB = 1000
     @Published private(set) var groups: [DuplicateGroup]?
     @Published private(set) var skipped = FileWalk.Skipped()
     @Published private(set) var scanning = false
@@ -282,7 +282,7 @@ final class DuplicatesState: ObservableObject {
     func scan() {
         task?.cancel()
         scanning = true; groups = nil; selected = []; status = "목록을 만드는 중"; error = nil; result = nil; failures = []
-        let path = folder, minimum = Int64(minimumKB) << 10, skip = skipRule()
+        let path = folder, minimum = Int64(minimumKB) * 1000, skip = skipRule()
         task = Task {
             do {
                 let report = try await runInBackground {
@@ -359,7 +359,7 @@ struct DuplicatesPage: View {
             FolderBar(folder: s.folder, scanning: s.scanning, status: s.status, working: s.working,
                       choose: s.choose, scan: s.scan, stop: s.stop)
             Picker("찾을 파일 크기", selection: $s.minimumKB) {
-                Text("모두").tag(0); Text("1MB 이상").tag(1024); Text("10MB 이상").tag(10 * 1024); Text("100MB 이상").tag(100 * 1024)
+                Text("모두").tag(0); Text("1MB 이상").tag(1000); Text("10MB 이상").tag(10_000); Text("100MB 이상").tag(100_000)
             }
             .frame(maxWidth: 260).disabled(s.scanning)
             if let error = s.error { Text(error).foregroundStyle(.orange).font(.callout) }
@@ -368,12 +368,12 @@ struct DuplicatesPage: View {
                 if groups.isEmpty {
                     Text("중복 파일이 없습니다.").foregroundStyle(.secondary)
                 } else {
-                    Row(label: "\(groups.count)묶음 · 하나씩만 남기면", value: "최대 " + Fmt.bytes(Double(groups.reduce(0) { $0 + $1.extraSize })))
+                    Row(label: "\(groups.count)묶음 · 하나씩만 남기면", value: "최대 " + Fmt.size(Double(groups.reduce(0) { $0 + $1.extraSize })))
                     HStack {
                         Button("가장 오래된 파일만 남기고 선택") { s.selectAllButOldest() }
                         Button("선택 해제") { s.selected = [] }.disabled(s.selected.isEmpty)
                         Spacer()
-                        Text("선택 \(Fmt.bytes(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.size })))").monospacedDigit()
+                        Text("선택 \(Fmt.size(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.size })))").monospacedDigit()
                         Button("선택 항목 휴지통으로…") { confirm = true }.disabled(s.selectedFiles.isEmpty)
                     }
                     .disabled(s.working)
@@ -388,12 +388,12 @@ struct DuplicatesPage: View {
         }
         .sheet(isPresented: $confirm) {
             ReviewSheet(title: "중복 파일 옮기기 확인", message: "내용이 같은 파일이 묶음마다 하나 이상 남습니다. 옮기기 직전에 내용을 다시 확인합니다. \(cloudWarning)",
-                        rows: s.selectedFiles.map { ReviewRow(name: $0.name, detail: Fmt.bytes(Double($0.stamp.size)), path: $0.path) },
+                        rows: s.selectedFiles.map { ReviewRow(name: $0.name, detail: Fmt.size(Double($0.stamp.size)), path: $0.path) },
                         action: "휴지통으로 이동") { Task { await s.removeSelected() } }
         }
         LazyVStack(spacing: 14) {
             ForEach(s.shown) { group in
-                Card(title: "\(Fmt.bytes(Double(group.size))) × \(group.files.count)개") {
+                Card(title: "\(Fmt.size(Double(group.size))) × \(group.files.count)개") {
                     ForEach(group.files) { file in
                         HStack {
                             SelectionToggle(id: file.path, selected: $s.selected).disabled(!s.canSelect(file, in: group) || s.working)
@@ -526,7 +526,7 @@ struct PhotosPage: View {
         }
         .sheet(isPresented: $confirm) {
             ReviewSheet(title: "사진 옮기기 확인", message: "비슷하지만 같은 사진은 아닐 수 있습니다. \(cloudWarning)",
-                        rows: s.selectedPhotos.map { ReviewRow(name: $0.name, detail: "\($0.width)×\($0.height) · \(Fmt.bytes(Double($0.stamp.size)))", path: $0.path) },
+                        rows: s.selectedPhotos.map { ReviewRow(name: $0.name, detail: "\($0.width)×\($0.height) · \(Fmt.size(Double($0.stamp.size)))", path: $0.path) },
                         action: "휴지통으로 이동") { Task { await s.removeSelected() } }
         }
         LazyVStack(spacing: 14) {
@@ -543,7 +543,7 @@ struct PhotosPage: View {
                                         Text(photo.name).lineLimit(1).truncationMode(.middle)
                                         RevealButton(path: photo.path)
                                     }
-                                    Text("\(photo.width)×\(photo.height) · \(Fmt.bytes(Double(photo.stamp.size)))")
+                                    Text("\(photo.width)×\(photo.height) · \(Fmt.size(Double(photo.stamp.size)))")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 .frame(width: 180)

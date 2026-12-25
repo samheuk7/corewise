@@ -9,11 +9,13 @@
 <details>
 <summary><b>English</b></summary>
 
-Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, cleanup tools (caches, large files, duplicates, similar photos, app removal), a security settings check, Homebrew app updates and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops. On Intel Macs the charge limit is stored in hardware, so it also holds during sleep and while the Mac is off.
+Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves or your own curve, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, cleanup tools (caches, large files, duplicates, similar photos, app removal), a security settings check, Homebrew app updates and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops. On Intel Macs the charge limit is stored in hardware, so it also holds during sleep and while the Mac is off.
 
 - **Status:** beta. Checked on a MacBookPro16,4 (Intel). On Apple Silicon, fan and charge control is experimental and off by default (monitoring works).
 - **Install:** download `Corewise-<version>.pkg` from [Releases](https://github.com/samheuk7/corewise/releases) (one file for every Mac) and follow the installer. It installs the app and the daemon. The app isn't notarized yet: if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
-- **Remove:** `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
+- **First run:** nothing is controlled until you choose features in the welcome window.
+- **Updates:** once a day the app reads the release list on GitHub and tells you about a new version. It never installs anything by itself; turn it off in Settings.
+- **Remove:** Dashboard > Settings > Corewise 제거, or `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
 - **Notes:** only administrator accounts can change fan, charge and turbo settings. Don't run another fan control app at the same time. Corewise uses undocumented SMC keys and comes with no warranty (MIT License).
 - **Issues:** reports in English are welcome at [Issues](https://github.com/samheuk7/corewise/issues). Please include the output of `sudo /Library/PrivilegedHelperTools/corewised --probe`.
 
@@ -24,19 +26,20 @@ Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later):
 Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이 되면 좋겠습니다. 불편한 점이나 개선 아이디어가 있으면 [Issues](https://github.com/samheuk7/corewise/issues)로 알려 주세요.
 
 ## 기능
-- **모니터링** — CPU(코어별·상위 프로세스), 메모리(압력·스왑), GPU, 디스크(여유·읽기/쓰기), 네트워크, 배터리, 전체 온도 센서. 메뉴바 표시 항목 선택 가능
+- **모니터링** — CPU(코어별·상위 프로세스), 메모리(압력·스왑), GPU, 디스크(여유·읽기/쓰기), 네트워크, 배터리, 전체 온도 센서. 최근 2분 또는 1시간 그래프. 메뉴바 표시 항목 선택 가능(처음에는 CPU·온도·팬만 표시). 메뉴바 아이콘이 가려졌을 때 앱을 다시 열면 대시보드가 나옵니다.
 - **인터넷 감시** — 10초마다 연결을 확인해 끊긴 시각과 구간(와이파이·유선, 공유기, 모뎀·회선, DNS)을 기록하고 알림. SK브로드밴드·KT·LG U+ 신고 문구와 월간 보고서, CSV 저장. 기본으로 꺼져 있으며 대시보드 **인터넷**에서 켭니다. 켜면 공유기와 DNS 서버, 외부 주소 3곳(1.1.1.1, 8.8.8.8, 9.9.9.9)이 응답하는지만 확인하고, 기록은 이 Mac의 `~/Library/Application Support/Corewise`에만 저장합니다. 통신사 공식 속도 측정을 대신하지 않습니다. 새로 넣은 기능이라 실제 회선 장애에서는 아직 확인하지 못했습니다.
-- **팬 제어** — 시스템 자동/조용히/스마트/작업/고성능/최대/고정 속도 모드, 부하·부스트 앱 감지 선제 냉각
+- **팬 제어** — 시스템 자동/조용히/스마트/작업/고성능/내 커브/최대/고정 속도 모드, 부하·부스트 앱 감지 선제 냉각
 - **터보 부스트 (Intel Mac)** — 켜기 / 끄기 / 건드리지 않음. 저전력 모드 대신 CPU 터보 비트를 직접 제어하므로 디스플레이 밝기가 바뀌지 않습니다. [Turbo Boost Switcher](https://github.com/rugarciap/Turbo-Boost-Switcher) 설치가 필요하고, 전환에 몇 초 걸립니다. Apple Silicon에는 터보 부스트가 없어 이 기능을 표시하지 않습니다.
 - **배터리** — 과충전 방지(충전 한도 50~100%, 메뉴바에서 바로 조절), 재충전 구간, 고온 시 충전 일시정지, 한도까지 방전, 1회 완충. Intel Mac에서는 한도를 하드웨어에 저장해 잠자기나 종료 중에도 지킵니다.
 - **디스플레이** — 외부 모니터 밝기를 내장 디스플레이에 동기화(DDC/CI, 미지원 모니터는 소프트웨어 감광), 수동 조절
 - **메뉴바 아이콘 숨기기** — 구분선 왼쪽 아이콘 접기/펼치기, 자동 접기
-- **정리** — 캐시·로그·개발 도구 캐시(npm, uv, Gradle, Cargo 등)·오래된 설치 파일 정리, 앱 + 관련 파일 제거, 삭제된 앱 잔여 파일 찾기. 모두 휴지통으로 이동하며, 지우지 않을 폴더를 **제외 목록**에 넣을 수 있습니다.
+- **정리** — 캐시·로그·개발 도구 캐시(npm, uv, Gradle, Cargo 등)·오래된 설치 파일 정리, 앱 + 관련 파일 제거, 삭제된 앱 잔여 파일 찾기. 모두 휴지통으로 이동하며, 휴지통 비우기는 확인을 거쳐 따로 실행합니다. 메일에서 연 첨부 파일은 직접 고친 사본일 수 있어 미리 선택하지 않습니다. 지우지 않을 폴더를 **제외 목록**에 넣을 수 있습니다.
 - **예약 정리** — 정한 간격마다 캐시·로그를 확인해 알림을 보내거나 휴지통으로 옮깁니다. 기본으로 꺼져 있고, 켜도 처음에는 알림만 보냅니다. 실행 중인 앱의 캐시는 건너뛰고 휴지통은 비우지 않습니다.
 - **저장 공간 분석** — 폴더별 용량을 큰 순서로 표시, 100MB가 넘는 파일 찾기
 - **중복 파일 · 비슷한 사진** — 내용이 완전히 같은 파일과 비슷해 보이는 사진 찾기. 미리 선택해 두지 않으며, 묶음마다 하나는 반드시 남깁니다.
 - **보안 점검** — FileVault, 방화벽, Gatekeeper, 시스템 무결성 보호(SIP)가 켜져 있는지 확인. 설정을 바꾸거나 악성 코드를 검사하지는 않습니다.
 - **앱 업데이트** — Homebrew로 설치한 앱의 새 버전 확인과 업데이트. 버튼을 누를 때만 인터넷에 연결합니다.
+- **새 버전 알림** — 하루에 한 번 GitHub의 Corewise 배포 목록을 읽어 새 버전이 있으면 알립니다. 자동으로 내려받거나 설치하지 않으며, 첫 실행 안내나 대시보드 **설정**에서 끌 수 있습니다.
 
 ## 구성
 - `Corewise.app` — 메뉴바 팝업 + 대시보드 창. 모니터링·정리·디스플레이는 일반 권한으로 동작합니다.
@@ -57,11 +60,14 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 |---|---|
 | 시스템 자동 | macOS 자동 제어 |
 | 조용히 | 78°C까지 최소 RPM |
-| 스마트 (기본) | 한가할 땐 조용히, CPU 부하 30%↑ 작업 커브, 60%↑ 선제 냉각, 부스트 앱이 일하는 중(부하 15%↑)이면 고성능 |
+| 스마트 | 한가할 땐 조용히, CPU 부하 30%↑ 작업 커브, 60%↑ 선제 냉각, 부스트 앱이 일하는 중(부하 15%↑)이면 고성능 |
 | 작업 | 스로틀링 전에 미리 냉각 + 부하 기반 최소 출력 |
+| 내 커브 | 50·60·70·80·90°C에서 팬 출력을 직접 지정. 긴급 냉각은 그대로 동작 |
 | 고성능 / 최대 / 고정 속도 | 빌드·렌더링·게임용 |
 
 팬 소음이 출렁이지 않도록 온도는 오를 땐 빠르게, 내릴 땐 천천히 반영하고, RPM은 초당 25%까지 올리고 4%씩 내립니다. 부하에 따라 바뀐 커브는 부하가 기준보다 10%p 넘게 낮은 상태가 15초 이어져야 되돌립니다(부스트는 5%p).
+
+처음 설치하면 첫 실행 안내에서 고르기 전까지 팬·충전·터보를 제어하지 않습니다. 이전 버전에서 업데이트하면 쓰던 설정을 그대로 이어서 씁니다.
 
 ## 설치
 
@@ -76,7 +82,7 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 
 `Corewise-버전.dmg`로 설치해도 됩니다(역시 모든 Mac 공용): 열어서 `Corewise.app`을 `Applications`로 끌어다 놓고 연 뒤, 메뉴바 창에 "팬·충전 제어 데몬이 설치돼 있지 않습니다"가 보이면 **설치**를 누르고 관리자 암호를 입력하세요. 앱을 처음 열 때 경고가 뜨면 위 3번과 같이 **그래도 열기**를 누르면 됩니다.
 
-제거: 터미널에서 `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh` (팬과 충전은 macOS 기본값으로 돌아갑니다)
+제거: 대시보드 **설정 > Corewise 제거**를 누르거나, 터미널에서 `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`를 실행합니다(팬과 충전은 macOS 기본값으로 돌아갑니다). 앱만 휴지통에 버리면 데몬이 남지만, 10분 뒤 팬·충전·터보 제어를 멈추고 macOS에 돌려줍니다.
 
 ### 소스에서 빌드
 Xcode가 설치된 Mac에서:

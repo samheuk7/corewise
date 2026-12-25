@@ -1,7 +1,7 @@
 import Foundation
 
 enum FanMode: String, Codable, CaseIterable, Identifiable {
-    case system, silent, smart, work, performance, max, fixed
+    case system, silent, smart, work, performance, custom, max, fixed
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -10,6 +10,7 @@ enum FanMode: String, Codable, CaseIterable, Identifiable {
         case .smart: return "스마트"
         case .work: return "작업"
         case .performance: return "고성능"
+        case .custom: return "내 커브"
         case .max: return "최대"
         case .fixed: return "고정 속도"
         }
@@ -21,8 +22,40 @@ enum FanMode: String, Codable, CaseIterable, Identifiable {
         case .smart: return "평소엔 조용히, 부하가 오르거나 지정한 앱이 일할 때 선제 냉각."
         case .work: return "스로틀링 온도 전에 미리 식혀 클럭 유지."
         case .performance: return "온도를 최대한 낮게. 빌드·렌더링·게임."
+        case .custom: return "온도마다 팬 출력을 직접 정합니다."
         case .max: return "모든 팬 최대 RPM."
         case .fixed: return "지정한 비율로 고정."
+        }
+    }
+}
+
+/// 사용자가 정한 온도별 팬 출력. 온도는 정해져 있고 출력(0~1)만 바꾼다.
+struct CustomCurve: Codable, Equatable {
+    static let temps: [Double] = [50, 60, 70, 80, 90]
+    var percents: [Double] = [0, 0.15, 0.35, 0.65, 1]
+
+    init() {}
+    init(percents: [Double]) { self.percents = Self.sanitized(percents) }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        percents = Self.sanitized(try c.decodeIfPresent([Double].self, forKey: .percents) ?? CustomCurve().percents)
+    }
+
+    /// 0~1 안에 두고, 온도가 오르는데 출력이 내려가지 않게 함. 개수가 다르면 기본값을 씀.
+    static func sanitized(_ p: [Double]) -> [Double] {
+        guard p.count == temps.count, p.allSatisfy(\.isFinite) else { return CustomCurve().percents }
+        var top = 0.0
+        return p.map { top = Swift.max(top, Swift.min(1, Swift.max(0, $0))); return top }
+    }
+
+    /// 한 지점을 바꾸고, 앞뒤 지점을 그에 맞춰 밀어 올리거나 내림
+    mutating func set(_ index: Int, _ value: Double) {
+        guard percents.indices.contains(index) else { return }
+        let v = Swift.min(1, Swift.max(0, value))
+        for i in percents.indices {
+            if i == index { percents[i] = v }
+            else if i < index { percents[i] = Swift.min(percents[i], v) }
+            else { percents[i] = Swift.max(percents[i], v) }
         }
     }
 }
@@ -34,8 +67,19 @@ struct FanConfig: Codable, Equatable {
     var boost: Bool = false
     var battery = BatteryConfig()
     var turbo: TurboMode = .system
+    var custom = CustomCurve()
+    /// 마지막으로 실행한 앱의 위치. 앱이 지워졌는지 데몬이 확인할 때 씀.
+    var appPath: String?
 
     init() {}
+    /// 아무것도 제어하지 않는 설정: 처음 설치해 아직 고르지 않았거나, 앱이 지워졌을 때
+    static let untouched: FanConfig = {
+        var c = FanConfig()
+        c.mode = .system
+        c.battery.limitEnabled = false
+        c.battery.heatProtection = false
+        return c
+    }()
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         mode = try c.decodeIfPresent(FanMode.self, forKey: .mode) ?? .smart
@@ -43,6 +87,30 @@ struct FanConfig: Codable, Equatable {
         boost = try c.decodeIfPresent(Bool.self, forKey: .boost) ?? false
         battery = try c.decodeIfPresent(BatteryConfig.self, forKey: .battery) ?? BatteryConfig()
         turbo = try c.decodeIfPresent(TurboMode.self, forKey: .turbo) ?? .system
+        custom = try c.decodeIfPresent(CustomCurve.self, forKey: .custom) ?? CustomCurve()
+        appPath = try c.decodeIfPresent(String.self, forKey: .appPath)
+    }
+}
+
+/// 앱이 지워졌는지 판단. 앱을 휴지통에 버리면 root 데몬만 남아 팬과 충전을 계속 제어하므로,
+/// 앱이 없는 상태가 이어지면 제어를 macOS에 돌려준다. 업데이트로 잠깐 사라지는 동안에는 기다린다.
+struct AppPresence {
+    static let gracePeriod: TimeInterval = 600
+    private var missingSince: TimeInterval?
+
+    /// `now`: 부팅 후 경과 시간. true면 앱이 없는 것으로 보고 제어를 멈춤.
+    mutating func isGone(running: Bool, installed: Bool, now: TimeInterval) -> Bool {
+        if running || installed { missingSince = nil; return false }
+        let since = missingSince ?? now
+        missingSince = since
+        return now - since >= Self.gracePeriod
+    }
+
+    /// 파일이 없는 것이 확실할 때만 true (권한이 없거나 연결하지 않은 외장 디스크는 있는 것으로 봄)
+    static func isMissing(_ path: String) -> Bool {
+        var info = stat()
+        guard stat(path, &info) != 0, errno == ENOENT || errno == ENOTDIR else { return false }
+        return !path.hasPrefix("/Volumes/")
     }
 }
 

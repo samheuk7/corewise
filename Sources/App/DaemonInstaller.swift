@@ -68,17 +68,34 @@ enum DaemonInstaller {
               let script = bundled("install-daemon.sh") else {
             return "앱 안에 설치 파일이 없습니다. ./build.sh로 다시 빌드하세요."
         }
-        let command = ["/bin/bash", script, daemon, plist].map(shellQuote).joined(separator: " ")
+        switch runAsAdmin(["/bin/bash", script, daemon, plist], prompt: "Corewise가 팬·충전 제어 데몬을 설치합니다.") {
+        case .done, .cancelled: return nil
+        case .failed(let message): return "제어 데몬 설치 실패: \(message)"
+        }
+    }
+
+    enum AdminResult: Equatable { case done, cancelled, failed(String) }
+
+    /// Removes the app, the daemon and the charge limit stored in hardware. The settings file is kept.
+    static func uninstall() -> AdminResult {
+        guard let script = bundled("uninstall.sh") else {
+            return .failed("앱 안에 제거 파일이 없습니다. 최신 버전을 설치한 뒤 다시 시도하세요.")
+        }
+        return runAsAdmin(["/bin/bash", script, "--from-app"], prompt: "Corewise와 팬·충전 제어 데몬을 제거합니다.")
+    }
+
+    private static func runAsAdmin(_ arguments: [String], prompt: String) -> AdminResult {
+        let command = arguments.map(shellQuote).joined(separator: " ")
         let source = """
         do shell script "\(appleScriptEscape(command))" with administrator privileges \
-        with prompt "Corewise가 팬·충전 제어 데몬을 설치합니다."
+        with prompt "\(appleScriptEscape(prompt))"
         """
         var error: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&error)
-        guard let error else { return nil }
-        if (error[NSAppleScript.errorNumber] as? Int) == -128 { return nil }   // user cancelled
-        let message = error[NSAppleScript.errorMessage] as? String ?? "알 수 없는 오류"
-        return "제어 데몬 설치 실패: \(message)"
+        guard let script = NSAppleScript(source: source) else { return .failed("알 수 없는 오류") }
+        script.executeAndReturnError(&error)
+        guard let error else { return .done }
+        if (error[NSAppleScript.errorNumber] as? Int) == -128 { return .cancelled }
+        return .failed(error[NSAppleScript.errorMessage] as? String ?? "알 수 없는 오류")
     }
 
     static func shellQuote(_ s: String) -> String {

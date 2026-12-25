@@ -93,8 +93,8 @@ enum Cleaner {
                             + children(lib("Developer/Xcode/iOS DeviceSupport"), selected: false)
                             + children(lib("Developer/CoreSimulator/Caches"))
                             + devCaches()),
-            CleanCategory(id: "mail", title: "메일 첨부 다운로드", detail: "Mail에서 열어본 첨부 파일 사본", icon: "paperclip",
-                          items: want("mail") ? children(lib("Containers/com.apple.mail/Data/Library/Mail Downloads")) : []),
+            CleanCategory(id: "mail", title: "메일 첨부 다운로드", detail: "Mail에서 연 첨부 파일 사본. 직접 고친 파일이 있을 수 있음 (기본 해제)", icon: "paperclip",
+                          items: want("mail") ? children(lib("Containers/com.apple.mail/Data/Library/Mail Downloads"), selected: false) : []),
             CleanCategory(id: "installers", title: "오래된 설치 파일", detail: "다운로드 폴더의 30일 지난 .dmg/.pkg/.zip (기본 해제)", icon: "shippingbox",
                           items: !want("installers") ? [] : children(home.appendingPathComponent("Downloads"), selected: false) {
                               ["dmg", "pkg", "zip", "xip"].contains($0.pathExtension.lowercased()) && isOld($0)
@@ -119,8 +119,7 @@ enum Cleaner {
         let dirs = [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]
         var out: [AppEntry] = []
         for d in dirs {
-            guard let list = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil) else { continue }
-            for u in list where u.pathExtension == "app" {
+            for u in appBundles(in: d, depth: 2) {
                 guard let b = Bundle(url: u), let id = b.bundleIdentifier, !id.hasPrefix("com.apple."),
                       id != Bundle.main.bundleIdentifier else { continue }
                 let name = (b.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
@@ -131,6 +130,24 @@ enum Cleaner {
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// 폴더 바로 아래와 하위 폴더(Adobe, Microsoft 등 제품 폴더)에 든 앱
+    private static func appBundles(in dir: URL, depth: Int) -> [URL] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+        guard let list = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys,
+                                                                      options: [.skipsHiddenFiles]) else { return [] }
+        return list.flatMap { u -> [URL] in
+            if u.pathExtension == "app" { return [u] }
+            guard depth > 0, let v = try? u.resourceValues(forKeys: Set(keys)),
+                  v.isDirectory == true, v.isSymbolicLink != true, v.isPackage != true else { return [] }
+            return appBundles(in: u, depth: depth - 1)
+        }
+    }
+
+    /// 같은 앱이 다른 위치에도 설치되어 있는지. 그러면 관련 파일을 함께 쓰므로 지울 대상으로 보여 주지 않는다.
+    static func hasOtherCopy(_ app: AppEntry, installed: [AppEntry]) -> Bool {
+        AppFiles.hasOtherCopy(id: app.bundleID, path: app.url.path, installed: installed.map { ($0.bundleID, $0.url.path) })
+    }
+
     static let leftoverDirs = [
         "Application Support", "Caches", "Preferences", "Containers", "Group Containers", "Saved Application State",
         "HTTPStorages", "WebKit", "Logs", "LaunchAgents", "Application Scripts", "Cookies",
@@ -138,6 +155,7 @@ enum Cleaner {
 
     /// 특정 앱이 남긴 파일 (번들 ID 또는 앱 이름이 정확히 일치하는 항목만). 설치된 다른 앱의 파일은 뺀다.
     static func leftovers(for app: AppEntry, installed: [AppEntry]) -> [CleanItem] {
+        guard !hasOtherCopy(app, installed: installed) else { return [] }
         let ids = installed.map(\.bundleID)
         let names = Set([app.name.lowercased(), app.url.deletingPathExtension().lastPathComponent.lowercased()])
         var out: [CleanItem] = []
@@ -172,6 +190,24 @@ enum Cleaner {
             }
         }
         return out.sorted { $0.size > $1.size }
+    }
+
+    /// 휴지통에 항목이 있을 때만 비우고, 비운 항목 수를 돌려준다.
+    private static let emptyTrashScript = """
+    with timeout of 3600 seconds
+        tell application "Finder"
+            set n to count of items of trash
+            if n > 0 then empty trash
+            return n
+        end tell
+    end timeout
+    """
+
+    /// Finder에 휴지통 비우기를 맡긴다. 되돌릴 수 없으므로 먼저 물어본 뒤에만 부른다.
+    static func emptyTrash() async -> (count: Int, failure: TrashFailure.Reason?) {
+        let r = await CommandRunner.run("/usr/bin/osascript", ["-e", emptyTrashScript], timeout: 3600)
+        guard r.ok else { return (0, finderFailure(r.err)) }
+        return (Int(r.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0, nil)
     }
 
     /// 휴지통으로 이동. 바로 옮기지 못한 항목은 NSWorkspace로 한 번 더 시도하고, 그래도 남으면 이유를 함께 돌려준다.

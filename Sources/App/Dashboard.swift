@@ -45,6 +45,7 @@ struct DashboardView: View {
                             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                             .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
                     }
+                    if [.overview, .cpu, .memory, .gpu, .storage].contains(page) { GraphRangePicker() }
                     switch page {
                     case .overview: OverviewPage(model: model)
                     case .cpu: CPUPage(model: model)
@@ -76,6 +77,14 @@ struct DashboardView: View {
     func link(_ p: Page) -> some View { Label { Text(p.title) } icon: { iconImage(p.icon) }.tag(p) }
 }
 
+struct GraphRangePicker: View {
+    @AppStorage("graph.range") private var range: GraphRange = .recent
+    var body: some View {
+        Picker("그래프 기간", selection: $range) { ForEach(GraphRange.allCases) { Text($0.title).tag($0) } }
+            .pickerStyle(.segmented).fixedSize()
+    }
+}
+
 struct Card<Content: View>: View {
     var title: String
     @ViewBuilder var content: Content
@@ -94,26 +103,27 @@ struct Card<Content: View>: View {
 
 struct OverviewPage: View {
     @ObservedObject var model: AppModel
+    @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
         LazyVGrid(columns: cols, spacing: 10) {
             Tile(icon: "cpu", title: "CPU 사용률", value: Fmt.pct(model.cpu.total), sub: "사용자 \(Fmt.pct(model.cpu.user)) · 시스템 \(Fmt.pct(model.cpu.system))",
-                 history: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total))
+                 history: model.cpuHistory.points(range), maxValue: 1, color: loadColor(model.cpu.total))
             Tile(icon: "memorychip", title: "메모리", value: Fmt.pct(model.memory.usedRatio) + " · \(Fmt.bytes(model.memory.used))",
-                 sub: pressureText(model.memory.pressure), history: model.memHistory.values, maxValue: 1, color: .purple)
+                 sub: pressureText(model.memory.pressure), history: model.memHistory.points(range), maxValue: 1, color: .purple)
             Tile(icon: GPUIcon.name, title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), sub: model.gpus.map(\.name).joined(separator: ", "),
-                 history: model.gpuHistory.values, maxValue: 1, color: .blue)
+                 history: model.gpuHistory.points(range), maxValue: 1, color: .blue)
             Tile(icon: "thermometer.medium", title: "CPU 온도", value: model.cpuTemp.map { String(format: "%.1f°C", $0) } ?? "--",
-                 sub: model.gpuTemp.map { String(format: "GPU %.1f°C", $0) }, history: model.tempHistory.values, maxValue: 105, color: .orange)
+                 sub: model.gpuTemp.map { String(format: "GPU %.1f°C", $0) }, history: model.tempHistory.points(range), maxValue: 105, color: .orange)
             Tile(icon: "fan", title: "팬", value: Metric.fanPercent(model.fans).map(Fmt.pct) ?? "팬 없음", sub: model.maxFanRPM.map { "\(Int($0)) RPM · \(model.config.mode.title)" },
-                 history: model.fans.isEmpty ? [] : model.fanHistory.values, color: .blue)
+                 history: model.fans.isEmpty ? [] : model.fanHistory.points(range), color: .blue)
             Tile(icon: model.battery.present ? Metric.batterySymbol(model.battery.percent, charging: model.battery.charging) : "powerplug", title: "배터리", value: model.battery.present ? "\(model.battery.percent)%" : "없음",
                  sub: model.battery.healthPercent.map { String(format: "건강 %.0f%% · 사이클 %d", $0, model.battery.cycleCount ?? 0) },
                  ratio: model.battery.present ? Double(model.battery.percent) / 100 : nil, color: .green)
-            Tile(icon: "arrow.down.circle", title: "다운로드", value: Fmt.rate(model.network.down), sub: model.network.localIP, history: model.downHistory.values, color: .indigo)
-            Tile(icon: "arrow.up.circle", title: "업로드", value: Fmt.rate(model.network.up), history: model.upHistory.values, color: .pink)
-            Tile(icon: "internaldrive", title: "저장소", value: Fmt.pct(model.disk.usedRatio) + " 사용", sub: "\(Fmt.bytes(model.disk.free)) 여유 · 읽기 \(Fmt.rate(model.disk.readRate)) · 쓰기 \(Fmt.rate(model.disk.writeRate))",
-                 history: model.readHistory.values, color: .brown)
+            Tile(icon: "arrow.down.circle", title: "다운로드", value: Fmt.rate(model.network.down), sub: model.network.localIP, history: model.downHistory.points(range), color: .indigo)
+            Tile(icon: "arrow.up.circle", title: "업로드", value: Fmt.rate(model.network.up), history: model.upHistory.points(range), color: .pink)
+            Tile(icon: "internaldrive", title: "저장소", value: Fmt.pct(model.disk.usedRatio) + " 사용", sub: "\(Fmt.size(model.disk.free)) 여유 · 읽기 \(Fmt.rate(model.disk.readRate)) · 쓰기 \(Fmt.rate(model.disk.writeRate))",
+                 history: model.readHistory.points(range), color: .brown)
         }
         Card(title: "CPU 사용 상위 프로세스") { ProcessTable(items: Array(model.processes.sorted { $0.cpu > $1.cpu }.prefix(6)), sortByCPU: true) }
     }
@@ -147,9 +157,10 @@ struct ProcessTable: View {
 
 struct CPUPage: View {
     @ObservedObject var model: AppModel
+    @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         Card(title: "전체 사용률 \(Fmt.pct(model.cpu.total))") {
-            Sparkline(values: model.cpuHistory.values, maxValue: 1, color: loadColor(model.cpu.total)).frame(height: 80)
+            Sparkline(values: model.cpuHistory.points(range), maxValue: 1, color: loadColor(model.cpu.total)).frame(height: 80)
             Row(label: "사용자", value: Fmt.pct(model.cpu.user))
             Row(label: "시스템", value: Fmt.pct(model.cpu.system))
             Row(label: "칩", value: Machine.chip)
@@ -175,10 +186,11 @@ struct CPUPage: View {
 
 struct MemoryPage: View {
     @ObservedObject var model: AppModel
+    @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         let m = model.memory
         Card(title: "사용 중 \(Fmt.bytes(m.used)) / \(Fmt.bytes(m.total))") {
-            Sparkline(values: model.memHistory.values, maxValue: 1, color: .purple).frame(height: 80)
+            Sparkline(values: model.memHistory.points(range), maxValue: 1, color: .purple).frame(height: 80)
             Bar(value: m.usedRatio, color: m.pressure >= 2 ? .orange : .purple)
             Row(label: "앱 메모리", value: Fmt.bytes(m.app))
             Row(label: "와이어드", value: Fmt.bytes(m.wired))
@@ -195,9 +207,10 @@ struct MemoryPage: View {
 
 struct GPUPage: View {
     @ObservedObject var model: AppModel
+    @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         Card(title: "GPU 사용률") {
-            Sparkline(values: model.gpuHistory.values, maxValue: 1, color: .blue).frame(height: 80)
+            Sparkline(values: model.gpuHistory.points(range), maxValue: 1, color: .blue).frame(height: 80)
             ForEach(model.gpus) { g in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text(g.name); Spacer(); Text(Fmt.pct(g.utilization)).monospacedDigit() }
@@ -216,25 +229,26 @@ struct GPUPage: View {
 
 struct StoragePage: View {
     @ObservedObject var model: AppModel
+    @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         let d = model.disk
         Card(title: "저장소 \(Fmt.pct(d.usedRatio)) 사용") {
             Bar(value: d.usedRatio, color: d.usedRatio > 0.9 ? .red : .brown)
-            Row(label: "사용", value: "\(Fmt.bytes(d.total - d.free)) (\(Fmt.pct(d.usedRatio)))")
-            Row(label: "사용 가능", value: "\(Fmt.bytes(d.free)) (\(Fmt.pct(1 - d.usedRatio)))")
-            Row(label: "전체", value: Fmt.bytes(d.total))
+            Row(label: "사용", value: "\(Fmt.size(d.total - d.free)) (\(Fmt.pct(d.usedRatio)))")
+            Row(label: "사용 가능", value: "\(Fmt.size(d.free)) (\(Fmt.pct(1 - d.usedRatio)))")
+            Row(label: "전체", value: Fmt.size(d.total))
             Row(label: "읽기", value: Fmt.rate(d.readRate))
-            Sparkline(values: model.readHistory.values, color: .brown).frame(height: 40)
+            Sparkline(values: model.readHistory.points(range), color: .brown).frame(height: 40)
             Row(label: "쓰기", value: Fmt.rate(d.writeRate))
-            Sparkline(values: model.writeHistory.values, color: .orange).frame(height: 40)
+            Sparkline(values: model.writeHistory.points(range), color: .orange).frame(height: 40)
             Button("불필요한 파일 정리로 공간 확보…") { DashboardWindow.shared.navigate(.cleaner) }
         }
         Card(title: "네트워크") {
             Row(label: "인터페이스 / IP", value: "\(model.network.interface ?? "-") · \(model.network.localIP ?? "연결 안 됨")")
             Row(label: "다운로드", value: Fmt.rate(model.network.down))
-            Sparkline(values: model.downHistory.values, color: .indigo).frame(height: 40)
+            Sparkline(values: model.downHistory.points(range), color: .indigo).frame(height: 40)
             Row(label: "업로드", value: Fmt.rate(model.network.up))
-            Sparkline(values: model.upHistory.values, color: .pink).frame(height: 40)
+            Sparkline(values: model.upHistory.points(range), color: .pink).frame(height: 40)
         }
     }
 }
@@ -341,6 +355,21 @@ struct FansPage: View {
                     Text(Fmt.pct(model.config.fixedPercent)).monospacedDigit().frame(width: 44)
                 }
             }
+            if model.config.mode == .custom {
+                ForEach(Array(CustomCurve.temps.enumerated()), id: \.offset) { i, t in
+                    HStack {
+                        Text("\(Int(t))°C").monospacedDigit().frame(width: 44, alignment: .leading)
+                        Slider(value: Binding(get: { model.config.custom.percents[i] },
+                                              set: { model.config.custom.set(i, $0) }), in: 0...1, step: 0.05)
+                            .accessibilityLabel("\(Int(t))°C에서 팬 출력")
+                        Text(Fmt.pct(model.config.custom.percents[i])).monospacedDigit().frame(width: 44)
+                    }
+                }
+                HStack {
+                    Button("기본값으로") { model.config.custom = CustomCurve() }.controlSize(.small)
+                    Text("사이 온도는 이어서 계산하고, \(Int(Machine.emergencyTemp))°C에 닿으면 어떤 값이든 최대로 돌립니다.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if let d = model.daemon, model.daemonAlive {
                 Text("적용 커브: \(d.effectiveCurve)" + (d.demand.map { " · 출력 \(Int($0 * 100))%" } ?? "")).font(.caption)
                 if let m = d.message { Text(m).font(.caption).foregroundStyle(.red) }
@@ -381,14 +410,14 @@ struct FansPage: View {
 
 struct SettingsPage: View {
     @ObservedObject var model: AppModel
-    @AppStorage("bar.cpu") var barCPU = true
-    @AppStorage("bar.mem") var barMem = true
-    @AppStorage("bar.gpu") var barGPU = false
-    @AppStorage("bar.disk") var barDisk = true
-    @AppStorage("bar.temp") var barTemp = true
-    @AppStorage("bar.fan") var barFan = true
-    @AppStorage("bar.net") var barNet = true
-    @AppStorage("bar.battery") var barBattery = false
+    @AppStorage("bar.cpu") var barCPU = BarDefaults.cpu
+    @AppStorage("bar.mem") var barMem = BarDefaults.mem
+    @AppStorage("bar.gpu") var barGPU = BarDefaults.gpu
+    @AppStorage("bar.disk") var barDisk = BarDefaults.disk
+    @AppStorage("bar.temp") var barTemp = BarDefaults.temp
+    @AppStorage("bar.fan") var barFan = BarDefaults.fan
+    @AppStorage("bar.net") var barNet = BarDefaults.net
+    @AppStorage("bar.battery") var barBattery = BarDefaults.battery
 
     var body: some View {
         Card(title: "일반") {
@@ -406,6 +435,7 @@ struct SettingsPage: View {
             Toggle(isOn: $barTemp) { Label("CPU 온도 (°C)", systemImage: "thermometer.medium") }
             Toggle(isOn: $barNet) { Label("네트워크 다운로드·업로드 속도", systemImage: "arrow.up.arrow.down") }
         }
+        UpdateCard()
         HiderCard()
         Card(title: "부스트 앱 (스마트 모드에서 일하는 중이면 고성능 냉각)") {
             ForEach(model.boostApps, id: \.self) { id in
@@ -424,6 +454,7 @@ struct SettingsPage: View {
                 Button("기본값 복원") { model.boostApps = AppModel.defaultBoostApps }
             }
         }
+        UninstallCard(model: model)
         Card(title: "개발자 후원 및 응원") { SupportSection() }
     }
 

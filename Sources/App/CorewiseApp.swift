@@ -54,18 +54,27 @@ struct BarLabelView: View {
     }
 }
 
+/// 메뉴바에 처음 보여 줄 항목. 노치가 있는 Mac에서 가려지지 않도록 꼭 필요한 것만 켜 둠.
+enum BarDefaults {
+    static let cpu = true, temp = true, fan = true
+    static let mem = false, gpu = false, disk = false, net = false, battery = false
+}
+
 @main
 struct CorewiseApp: App {
-    @StateObject private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var model = AppModel.shared
     @StateObject private var internet = InternetMonitor.shared
-    @AppStorage("bar.cpu") var barCPU = true
-    @AppStorage("bar.mem") var barMem = true
-    @AppStorage("bar.gpu") var barGPU = false
-    @AppStorage("bar.temp") var barTemp = true
-    @AppStorage("bar.fan") var barFan = true
-    @AppStorage("bar.disk") var barDisk = true
-    @AppStorage("bar.net") var barNet = true
-    @AppStorage("bar.battery") var barBattery = false
+    @AppStorage("bar.cpu") var barCPU = BarDefaults.cpu
+    @AppStorage("bar.mem") var barMem = BarDefaults.mem
+    @AppStorage("bar.gpu") var barGPU = BarDefaults.gpu
+    @AppStorage("bar.temp") var barTemp = BarDefaults.temp
+    @AppStorage("bar.fan") var barFan = BarDefaults.fan
+    @AppStorage("bar.disk") var barDisk = BarDefaults.disk
+    @AppStorage("bar.net") var barNet = BarDefaults.net
+    @AppStorage("bar.battery") var barBattery = BarDefaults.battery
+
+    init() { FirstRun.prepare() }
 
     var body: some Scene {
         MenuBarExtra {

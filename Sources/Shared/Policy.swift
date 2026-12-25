@@ -20,6 +20,10 @@ struct Curve {
     static let performance = Curve(name: "고성능", points: [(40, 0.25), (55, 0.45), (68, 0.75), (78, 1)])
 }
 
+extension CustomCurve {
+    var curve: Curve { Curve(name: "내 커브", points: zip(Self.temps, Self.sanitized(percents)).map { (t: $0, p: $1) }) }
+}
+
 /// CPU 부하를 단계로 나눔. 부하가 기준 근처에서 오르내릴 때 팬 커브가 계속 바뀌어 소음이 출렁이지 않도록,
 /// 올라갈 때와 내려올 때의 기준을 다르게 두고, 내려올 때는 부하가 잠시 계속 낮아야 바꾼다.
 struct LoadGate {
@@ -111,11 +115,13 @@ enum Policy {
             curve = .work
             floor = [0, 0.25, 0.45][level.work]
         case .performance: curve = .performance
+        case .custom: curve = config.custom.curve
         case .smart:
             if boosted { curve = .performance }
             else { curve = level.smart == 0 ? .silent : .work; floor = [0, 0, 0.2, 0.4][level.smart] }
         default: curve = .work
         }
+        let off = config.mode == .custom ? 0 : off   // 직접 정한 온도는 칩에 맞춰 옮기지 않음
         // GPU는 CPU보다 5°C 여유를 두고 같은 커브 적용
         let g = gpu.map { curve.value($0 - 5 - off) } ?? 0
         let d = max(curve.value(cpu - off), g, floor)

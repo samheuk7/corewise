@@ -82,6 +82,24 @@ struct ConfigTests {
         #expect(back == c)
     }
 
+    @Test func customCurveAndAppPathRoundTrip() throws {
+        var c = FanConfig()
+        c.mode = .custom
+        c.custom = CustomCurve(percents: [0.1, 0.2, 0.3, 0.4, 0.5])
+        c.appPath = "/Applications/Corewise.app"
+        #expect(try JSON.dec.decode(FanConfig.self, from: JSON.enc.encode(c)) == c)
+        // A hand-edited file cannot make the curve fall as the CPU heats up.
+        let edited = try decode(FanConfig.self, #"{"mode":"custom","custom":{"percents":[1,0,0,0,0]}}"#)
+        #expect(edited.custom.percents == [1, 1, 1, 1, 1])
+    }
+
+    @Test func untouchedConfigControlsNothing() {
+        let c = FanConfig.untouched
+        #expect(c.mode == .system && c.turbo == .system && !c.boost)
+        #expect(!c.battery.limitEnabled && !c.battery.heatProtection)
+        #expect(!c.battery.dischargeToLimit && !c.battery.topUp)
+    }
+
     @Test func everyModeHasTitleAndDetail() {
         for m in FanMode.allCases {
             #expect(!m.title.isEmpty)
@@ -91,5 +109,36 @@ struct ConfigTests {
             #expect(!t.title.isEmpty)
             #expect(!t.shortTitle.isEmpty)
         }
+    }
+}
+
+@Suite("App presence")
+struct AppPresenceTests {
+    private func gone(_ p: inout AppPresence, _ running: Bool, _ installed: Bool, _ now: TimeInterval) -> Bool {
+        p.isGone(running: running, installed: installed, now: now)
+    }
+
+    @Test func releasesControlOnlyAfterTheGracePeriod() {
+        var p = AppPresence()
+        #expect(gone(&p, false, false, 100) == false)
+        #expect(gone(&p, false, false, 699) == false)
+        #expect(gone(&p, false, false, 700) == true)
+        // Reinstalling gives control back at once.
+        #expect(gone(&p, false, true, 701) == false)
+    }
+
+    @Test func anUpdateRestartsTheWait() {
+        var p = AppPresence()
+        _ = gone(&p, false, false, 0)
+        _ = gone(&p, true, false, 500)
+        #expect(gone(&p, false, false, 650) == false)
+        #expect(gone(&p, false, false, 1250) == true)
+    }
+
+    @Test func missingPaths() {
+        #expect(!AppPresence.isMissing("/"))
+        #expect(AppPresence.isMissing("/no-such-folder/Corewise.app"))
+        // An unplugged external disk is not a removed app.
+        #expect(!AppPresence.isMissing("/Volumes/no-such-disk/Corewise.app"))
     }
 }

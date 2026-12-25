@@ -14,6 +14,11 @@ enum AppFiles {
         matches(name, id: id) && !installed.contains { $0.count > id.count && matches(name, id: $0) }
     }
 
+    /// 같은 번들 ID의 앱이 다른 위치에도 있는지. 있으면 설정과 데이터를 함께 쓰므로 지우면 안 된다.
+    static func hasOtherCopy(id: String, path: String, installed: [(id: String, path: String)]) -> Bool {
+        installed.contains { $0.id.lowercased() == id.lowercased() && $0.path != path }
+    }
+
     /// 여러 개발자가 함께 쓰는 번들 ID 앞부분. 같다고 해서 같은 회사 앱은 아니다.
     static let sharedVendors: Set<String> = ["com.github", "io.github", "com.gitlab", "io.gitlab", "org.sourceforge", "net.sourceforge"]
 

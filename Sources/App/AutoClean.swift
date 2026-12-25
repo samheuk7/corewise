@@ -40,6 +40,8 @@ final class AutoClean: ObservableObject {
     private init() {
         schedule = UserDefaults.standard.data(forKey: Self.key)
             .flatMap { try? JSONDecoder().decode(CleanSchedule.self, from: $0) } ?? CleanSchedule()
+        // 1.3.2까지는 1GB를 1024MB로 저장했음
+        if schedule.minimumMB == 1024 { schedule.minimumMB = 1000 } else if schedule.minimumMB == 5120 { schedule.minimumMB = 5000 }
     }
 
     func start() {
@@ -71,19 +73,19 @@ final class AutoClean: ObservableObject {
         schedule.lastRun = Date()
         let items = Self.candidates(categories)
         let size = items.reduce(0) { $0 + $1.size }
-        guard size >= Int64(schedule.minimumMB) << 20 else {
+        guard size >= Int64(schedule.minimumMB) * 1_000_000 else {
             finish("정리할 파일이 \(schedule.minimumMB)MB보다 적어 그대로 두었습니다.", notify: false)
             return
         }
         switch schedule.action {
         case .notify:
-            finish("정리할 수 있는 파일이 \(Fmt.bytes(Double(size))) 있습니다. 대시보드의 불필요한 파일 정리에서 확인하세요.", notify: true)
+            finish("정리할 수 있는 파일이 \(Fmt.size(Double(size))) 있습니다. 대시보드의 불필요한 파일 정리에서 확인하세요.", notify: true)
         case .trash:
             // 자리에 없을 때 암호 창이 뜨지 않도록 관리자 소유 항목은 건너뛴다.
             let r = await Cleaner.moveToTrash(items.map(\.url), askFinder: false)
             let left = Set(r.failed.map(\.url))
             let moved = items.filter { !left.contains($0.url) }.reduce(0) { $0 + $1.size }
-            finish("\(r.moved)개 항목(\(Fmt.bytes(Double(moved))))을 휴지통으로 옮겼습니다."
+            finish("\(r.moved)개 항목(\(Fmt.size(Double(moved))))을 휴지통으로 옮겼습니다."
                 + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.") + " 휴지통을 비워야 공간이 확보됩니다.", notify: true)
         }
     }
@@ -127,7 +129,7 @@ struct ScheduleCard: View {
                     Text("휴지통으로 옮기기").tag(CleanSchedule.Action.trash)
                 }
                 Picker("최소 크기", selection: $auto.schedule.minimumMB) {
-                    Text("100MB").tag(100); Text("500MB").tag(500); Text("1GB").tag(1024); Text("5GB").tag(5120)
+                    Text("100MB").tag(100); Text("500MB").tag(500); Text("1GB").tag(1000); Text("5GB").tag(5000)
                 }
                 if let next = auto.schedule.next {
                     Row(label: "다음 확인", value: next.formatted(date: .abbreviated, time: .shortened))

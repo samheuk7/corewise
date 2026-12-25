@@ -18,7 +18,7 @@ final class DisplayManager: ObservableObject {
     static let shared = DisplayManager()
     @Published var displays: [DisplayEntry] = []
     @Published var builtinBrightness: Double?
-    @Published var syncEnabled: Bool = UserDefaults.standard.object(forKey: "display.sync") as? Bool ?? true {
+    @Published var syncEnabled: Bool = UserDefaults.standard.object(forKey: "display.sync") as? Bool ?? false {
         didSet { UserDefaults.standard.set(syncEnabled, forKey: "display.sync"); lastSynced = nil }
     }
     /// 동기화 시 외부 모니터 밝기 보정 (−0.5 ~ +0.5)

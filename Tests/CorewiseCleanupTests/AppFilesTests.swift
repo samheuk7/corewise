@@ -2,6 +2,12 @@ import XCTest
 @testable import CorewiseCleanup
 
 final class AppFilesTests: XCTestCase {
+    func testOtherCopyOfTheSameApp() {
+        let installed = [(id: "com.example.App", path: "/Applications/App.app"), (id: "com.example.Other", path: "/Applications/Other.app")]
+        XCTAssertFalse(AppFiles.hasOtherCopy(id: "com.example.App", path: "/Applications/App.app", installed: installed))
+        XCTAssertTrue(AppFiles.hasOtherCopy(id: "com.example.app", path: "/Applications/Old/App.app", installed: installed))
+    }
+
     func testFindsFilesOfApp() {
         for name in ["com.example.App", "com.example.app.plist", "com.example.App.helper", "TEAM123.com.example.App"] {
             XCTAssertTrue(AppFiles.belongs(name, to: "com.example.App", installed: ["com.example.App"]), name)
