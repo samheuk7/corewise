@@ -21,14 +21,23 @@ for A in "${ARCHS[@]}"; do
   T=$A-apple-macos15.0
   $TC/clang -c -O2 -isysroot $SDK -target $T Sources/CSMC/smc.c -o $OUT/obj/smc-$A.o
   $TC/clang -c -O2 -isysroot $SDK -target $T Sources/CSMC/ddc.c -o $OUT/obj/ddc-$A.o
-  SW=( -sdk $SDK -target $T -O -swift-version 5 -I Sources/CSMC -module-cache-path $OUT/mc-$A )
+  SW=( -sdk $SDK -target $T -O -swift-version 5 -I Sources/CSMC -module-cache-path $OUT/mc-$A -Xlinker -dead_strip )
   $TC/swiftc "${SW[@]}" Sources/Shared/*.swift Sources/Daemon/main.swift $OUT/obj/smc-$A.o \
     -framework IOKit -o $OUT/obj/corewised-$A
   $TC/swiftc "${SW[@]}" -parse-as-library Sources/Shared/*.swift Sources/Internet/*.swift Sources/Cleanup/*.swift Sources/App/*.swift $OUT/obj/smc-$A.o $OUT/obj/ddc-$A.o \
     -framework IOKit -framework CoreGraphics -framework AppKit -framework SwiftUI -framework ServiceManagement -o $OUT/obj/Corewise-$A
 done
-$TC/lipo -create $OUT/obj/corewised-* -output $OUT/corewised
-$TC/lipo -create $OUT/obj/Corewise-* -output $APP/Contents/MacOS/Corewise
+# obj 폴더에 다른 파일이 남아 있어도 섞이지 않게, 와일드카드 대신 arch 목록으로 바이너리만 골라 합친다.
+$TC/lipo -create "${ARCHS[@]/#/$OUT/obj/corewised-}" -output $OUT/corewised
+$TC/lipo -create "${ARCHS[@]/#/$OUT/obj/Corewise-}" -output $APP/Contents/MacOS/Corewise
+# 역설계 난이도 높이기: 배포 바이너리에서 로컬 기호를 제거한다(서명 전에 해야 함).
+# 기호가 남은 원본은 크래시 해석용으로 build/symbols/<버전>에 보관한다(배포 안 함).
+SYM=$OUT/symbols/$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+mkdir -p $SYM
+cp $OUT/corewised $SYM/corewised.unstripped
+cp $APP/Contents/MacOS/Corewise $SYM/Corewise.unstripped
+$TC/strip -x $OUT/corewised
+$TC/strip -x $APP/Contents/MacOS/Corewise
 cp Resources/Info.plist $APP/Contents/Info.plist
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 cp Resources/carriers.json $APP/Contents/Resources/carriers.json
