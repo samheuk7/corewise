@@ -44,9 +44,9 @@ final class CleanerState: ObservableObject {
         let failedURLs = Set(r.failed.map(\.url))
         let size = items.filter { !failedURLs.contains($0.url) }.reduce(0) { $0 + $1.size }
         scan()   // result와 failures를 지우므로 결과 문구보다 먼저 부른다
-        result = "\(r.moved)개 항목(약 \(Fmt.size(Double(size))))을 휴지통으로 옮겼습니다."
-            + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
-            + (r.moved > 0 ? " 휴지통을 비워야 공간이 확보됩니다." : "")
+        result = L("\(r.moved)개 항목(약 \(Fmt.size(Double(size))))을 휴지통으로 옮겼습니다.")
+            + (r.failed.isEmpty ? "" : L(" \(r.failed.count)개는 옮기지 못했습니다."))
+            + (r.moved > 0 ? L(" 휴지통을 비워야 공간이 확보됩니다.") : "")
         failures = r.failed
     }
 
@@ -57,11 +57,11 @@ final class CleanerState: ObservableObject {
         failures = []
         let r = await Cleaner.emptyTrash()
         switch r.failure {
-        case nil: result = r.count == 0 ? "휴지통이 이미 비어 있습니다." : "휴지통을 비웠습니다. (항목 \(r.count)개)"
-        case .finderAutomation: result = "휴지통을 비우지 못했습니다. 개인정보 보호 및 보안 > 자동화에서 Corewise 아래의 Finder를 켜 주세요."
-        case .cancelled: result = "휴지통을 비우지 않았습니다."
-        case .other(let text): result = "휴지통을 비우지 못했습니다. \(text)"
-        default: result = "휴지통을 비우지 못했습니다."
+        case nil: result = r.count == 0 ? L("휴지통이 이미 비어 있습니다.") : L("휴지통을 비웠습니다. (항목 \(r.count)개)")
+        case .finderAutomation: result = L("휴지통을 비우지 못했습니다. 개인정보 보호 및 보안 > 자동화에서 Corewise 아래의 Finder를 켜 주세요.")
+        case .cancelled: result = L("휴지통을 비우지 않았습니다.")
+        case .other(let text): result = L("휴지통을 비우지 못했습니다. \(text)")
+        default: result = L("휴지통을 비우지 못했습니다.")
         }
         trashFailed = r.failure != nil
     }
@@ -73,21 +73,21 @@ struct CleanerPage: View {
     @State private var confirmEmpty = false
 
     var body: some View {
-        Card(title: "불필요한 파일") {
-            Text("캐시·로그·개발 도구 임시 파일처럼 지워도 앱이 다시 만들어 쓰는 파일을 찾아 미리 선택합니다. 메일 첨부와 설치 파일은 다시 만들어지지 않을 수 있어 선택하지 않고 보여 주기만 합니다. 선택한 항목은 휴지통으로 이동하므로 되돌릴 수 있습니다.")
+        Card(title: L("불필요한 파일")) {
+            Text(L("캐시·로그·개발 도구 임시 파일처럼 지워도 앱이 다시 만들어 쓰는 파일을 찾아 미리 선택합니다. 메일 첨부와 설치 파일은 다시 만들어지지 않을 수 있어 선택하지 않고 보여 주기만 합니다. 선택한 항목은 휴지통으로 이동하므로 되돌릴 수 있습니다."))
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
-                Button(s.categories.isEmpty ? "스캔" : "다시 스캔") { s.scan() }.disabled(s.scanning || s.cleaning)
-                if s.scanning { ProgressView().controlSize(.small); Text("스캔 중…").foregroundStyle(.secondary) }
-                if s.cleaning { ProgressView().controlSize(.small); Text("정리하는 중…").foregroundStyle(.secondary) }
+                Button(s.categories.isEmpty ? L("스캔") : L("다시 스캔")) { s.scan() }.disabled(s.scanning || s.cleaning)
+                if s.scanning { ProgressView().controlSize(.small); Text(L("스캔 중…")).foregroundStyle(.secondary) }
+                if s.cleaning { ProgressView().controlSize(.small); Text(L("정리하는 중…")).foregroundStyle(.secondary) }
                 Spacer()
-                Button("휴지통 비우기…") { confirmEmpty = true }.disabled(s.scanning || s.cleaning)
-                    .confirmationDialog("휴지통을 비울까요?", isPresented: $confirmEmpty) {
-                        Button("휴지통 비우기", role: .destructive) { Task { await s.emptyTrash() } }
-                    } message: { Text("휴지통에 있는 모든 항목이 영구히 삭제됩니다. Corewise가 옮기지 않은 항목도 함께 지워지며 되돌릴 수 없습니다.") }
+                Button(L("휴지통 비우기…")) { confirmEmpty = true }.disabled(s.scanning || s.cleaning)
+                    .confirmationDialog(L("휴지통을 비울까요?"), isPresented: $confirmEmpty) {
+                        Button(L("휴지통 비우기"), role: .destructive) { Task { await s.emptyTrash() } }
+                    } message: { Text(L("휴지통에 있는 모든 항목이 영구히 삭제됩니다. Corewise가 옮기지 않은 항목도 함께 지워지며 되돌릴 수 없습니다.")) }
                 if !s.categories.isEmpty {
-                    Text("선택 \(Fmt.size(Double(s.selectedSize)))").monospacedDigit()
-                    Button("휴지통으로 이동") { confirm = true }
+                    Text(L("선택 \(Fmt.size(Double(s.selectedSize)))")).monospacedDigit()
+                    Button(L("휴지통으로 이동")) { confirm = true }
                         .buttonStyle(.borderedProminent).disabled(s.selectedURLs.isEmpty || s.scanning || s.cleaning)
                 }
             }
@@ -98,11 +98,11 @@ struct CleanerPage: View {
             }
         }
         // ForEach에 붙이면 분류마다 확인 창이 하나씩 생겨 서로 충돌하므로 카드 하나에만 붙인다.
-        .confirmationDialog("선택한 \(s.selectedURLs.count)개 항목(\(Fmt.size(Double(s.selectedSize))))을 휴지통으로 옮길까요?",
+        .confirmationDialog(L("선택한 \(s.selectedURLs.count)개 항목(\(Fmt.size(Double(s.selectedSize))))을 휴지통으로 옮길까요?"),
                             isPresented: $confirm) {
-            Button("휴지통으로 이동", role: .destructive) { Task { await s.clean() } }
-        } message: { Text("실행 중인 앱은 캐시를 다시 만들 수 있습니다. 휴지통에서 되돌릴 수 있습니다.") }
-        if !s.failures.isEmpty { TrashFailureCard(failures: s.failures, hint: "그런 다음 다시 스캔해 정리하세요.") }
+            Button(L("휴지통으로 이동"), role: .destructive) { Task { await s.clean() } }
+        } message: { Text(L("실행 중인 앱은 캐시를 다시 만들 수 있습니다. 휴지통에서 되돌릴 수 있습니다.")) }
+        if !s.failures.isEmpty { TrashFailureCard(failures: s.failures, hint: L("그런 다음 다시 스캔해 정리하세요.")) }
         ForEach($s.categories) { $cat in
             Card(title: "") {
                 HStack {
@@ -139,11 +139,11 @@ struct ItemRow: View {
             Text(item.name).lineLimit(1).truncationMode(.middle)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
                 .buttonStyle(.borderless).help(item.url.path)
-                .accessibilityLabel("Finder에서 보기")
+                .accessibilityLabel(L("Finder에서 보기"))
             if let exclude {
                 Button(action: exclude) { Image(systemName: "hand.raised") }
-                    .buttonStyle(.borderless).help("앞으로 정리하지 않기 (제외 목록에 추가)")
-                    .accessibilityLabel("제외 목록에 추가")
+                    .buttonStyle(.borderless).help(L("앞으로 정리하지 않기 (제외 목록에 추가)"))
+                    .accessibilityLabel(L("제외 목록에 추가"))
             }
             Spacer()
             Text(Fmt.size(Double(item.size))).monospacedDigit().foregroundStyle(.secondary)
@@ -214,22 +214,22 @@ final class UninstallerState: ObservableObject {
             if NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).isEmpty { break }
         }
         guard NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).isEmpty else {
-            result = "\(a.name)이(가) 아직 실행 중이라 아무것도 옮기지 않았습니다. 앱에서 작업을 저장하고 종료한 뒤 다시 삭제해 주세요."
-            failures = [TrashFailure(url: a.url, error: NSError(domain: "Corewise", code: 1, userInfo: [NSLocalizedDescriptionKey: "앱이 실행 중입니다."]))]
+            result = L("\(a.name)이(가) 아직 실행 중이라 아무것도 옮기지 않았습니다. 앱에서 작업을 저장하고 종료한 뒤 다시 삭제해 주세요.")
+            failures = [TrashFailure(url: a.url, error: NSError(domain: "Corewise", code: 1, userInfo: [NSLocalizedDescriptionKey: L("앱이 실행 중입니다.")]))]
             return
         }
         // 앱 본체를 옮기지 못하면 설정과 데이터도 그대로 둔다. (앱은 남고 데이터만 지워지는 일을 막음)
         let body = await Cleaner.moveToTrash([a.url], askFinder: true)
         guard body.failed.isEmpty else {
-            result = "\(a.name): 앱을 휴지통으로 옮기지 못해 관련 파일도 그대로 두었습니다."
+            result = L("\(a.name): 앱을 휴지통으로 옮기지 못해 관련 파일도 그대로 두었습니다.")
             failures = body.failed
             return
         }
         let bg = await Cleaner.removeBackground(items)
         let r = await Cleaner.moveToTrash(files, askFinder: true)
-        result = "\(a.name): 앱과 관련 항목 \(r.moved + bg.moved)개를 휴지통으로 옮겼습니다."
-            + (r.failed.isEmpty ? "" : " 관련 파일 \(r.failed.count)개는 옮기지 못했습니다.")
-            + (bg.failed > 0 ? " 백그라운드 항목 \(bg.failed)개 실패" + (bg.error.map { "(\($0))" } ?? "") + "." : "")
+        result = L("\(a.name): 앱과 관련 항목 \(r.moved + bg.moved)개를 휴지통으로 옮겼습니다.")
+            + (r.failed.isEmpty ? "" : L(" 관련 파일 \(r.failed.count)개는 옮기지 못했습니다."))
+            + (bg.failed > 0 ? L(" 백그라운드 항목 \(bg.failed)개 실패") + (bg.error.map { "(\($0))" } ?? "") + "." : "")
         failures = r.failed
         selected = nil; leftovers = []; appBackground = []
         loadApps()
@@ -241,14 +241,14 @@ final class UninstallerState: ObservableObject {
         working = true
         defer { working = false }
         let r = await Cleaner.moveToTrash(failures.map(\.url), askFinder: true)
-        result = "남은 항목 \(r.moved)개를 휴지통으로 옮겼습니다." + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
+        result = L("남은 항목 \(r.moved)개를 휴지통으로 옮겼습니다.") + (r.failed.isEmpty ? "" : L(" \(r.failed.count)개는 옮기지 못했습니다."))
         failures = r.failed
     }
 
     func removeBackground() async {
         let r = await Cleaner.removeBackground(background.filter(\.selected))
-        result = "백그라운드 항목 \(r.moved)개를 중지하고 휴지통으로 옮겼습니다."
-            + (r.failed > 0 ? " \(r.failed)개 실패" + (r.error.map { "(\($0))" } ?? "") + "." : "")
+        result = L("백그라운드 항목 \(r.moved)개를 중지하고 휴지통으로 옮겼습니다.")
+            + (r.failed > 0 ? L(" \(r.failed)개 실패") + (r.error.map { "(\($0))" } ?? "") + "." : "")
         loadApps()
     }
 
@@ -259,7 +259,7 @@ final class UninstallerState: ObservableObject {
         let urls = orphans.filter(\.selected).map(\.url)
         let r = await Cleaner.moveToTrash(urls, askFinder: true)
         scanOrphans()   // result를 지우므로 결과 문구보다 먼저 부른다
-        result = "잔여 파일 \(r.moved)개를 휴지통으로 옮겼습니다." + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
+        result = L("잔여 파일 \(r.moved)개를 휴지통으로 옮겼습니다.") + (r.failed.isEmpty ? "" : L(" \(r.failed.count)개는 옮기지 못했습니다."))
         failures = r.failed
     }
 }
@@ -282,13 +282,13 @@ struct UninstallerPage: View {
         if !s.failures.isEmpty {
             // 앱 본체를 옮기지 못했으면 선택이 남아 있으므로 삭제 버튼으로 처음부터 다시 한다.
             TrashFailureCard(failures: s.failures,
-                             hint: "앱은 이미 지웠고 관련 파일만 남았다면 아래 '삭제된 앱의 잔여 파일'에서 찾아 지울 수 있습니다.",
+                             hint: L("앱은 이미 지웠고 관련 파일만 남았다면 아래 '삭제된 앱의 잔여 파일'에서 찾아 지울 수 있습니다."),
                              retry: s.selected == nil ? { Task { await s.retryFailures() } } : nil,
                              working: s.working)
         }
         HStack(alignment: .top, spacing: 14) {
-            Card(title: "설치된 앱 (\(s.apps.count))") {
-                TextField("검색", text: $s.search).textFieldStyle(.roundedBorder)
+            Card(title: L("설치된 앱 (\(s.apps.count))")) {
+                TextField(L("검색"), text: $s.search).textFieldStyle(.roundedBorder)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(filtered) { a in
@@ -310,7 +310,7 @@ struct UninstallerPage: View {
             }
             .frame(width: 280)
 
-            Card(title: s.selected?.name ?? "앱을 선택하세요") {
+            Card(title: s.selected?.name ?? L("앱을 선택하세요")) {
                 if let a = s.selected {
                     HStack {
                         Image(nsImage: a.icon).resizable().frame(width: 40, height: 40)
@@ -321,67 +321,67 @@ struct UninstallerPage: View {
                     }
                     if s.loading { ProgressView().controlSize(.small) }
                     if Cleaner.hasOtherCopy(a, installed: s.apps) {
-                        Label("같은 앱이 다른 위치에도 설치되어 있어, 함께 쓰는 설정과 데이터는 지우지 않습니다.", systemImage: "info.circle")
+                        Label(L("같은 앱이 다른 위치에도 설치되어 있어, 함께 쓰는 설정과 데이터는 지우지 않습니다."), systemImage: "info.circle")
                             .font(.caption).foregroundStyle(.orange)
                     }
-                    Row(label: "앱 크기", value: Fmt.size(Double(s.appSize)))
-                    Row(label: "관련 파일", value: "\(s.leftovers.count)개 · \(Fmt.size(Double(s.leftovers.filter(\.selected).reduce(0) { $0 + $1.size })))")
+                    Row(label: L("앱 크기"), value: Fmt.size(Double(s.appSize)))
+                    Row(label: L("관련 파일"), value: L("\(s.leftovers.count)개 · \(Fmt.size(Double(s.leftovers.filter(\.selected).reduce(0) { $0 + $1.size })))"))
                     ForEach($s.leftovers) { $item in ItemRow(item: $item) }
                     if !s.appBackground.isEmpty {
-                        Text("백그라운드 항목 (중지 후 제거)").font(.caption.weight(.semibold)).padding(.top, 4)
+                        Text(L("백그라운드 항목 (중지 후 제거)")).font(.caption.weight(.semibold)).padding(.top, 4)
                         ForEach($s.appBackground) { $b in BackgroundRow(item: $b) }
                     }
-                    Button("앱과 관련 파일 삭제…") { confirmApp = true }
+                    Button(L("앱과 관련 파일 삭제…")) { confirmApp = true }
                         .buttonStyle(.borderedProminent).tint(.red).disabled(s.loading || s.working)
                 } else {
-                    Text("앱을 선택하면 설정·캐시·컨테이너 등 함께 지울 관련 파일을 찾아 보여줍니다. Apple 기본 앱과 Corewise는 목록에서 제외됩니다.")
+                    Text(L("앱을 선택하면 설정·캐시·컨테이너 등 함께 지울 관련 파일을 찾아 보여줍니다. Apple 기본 앱과 Corewise는 목록에서 제외됩니다."))
                         .foregroundStyle(.secondary)
                 }
             }
         }
-        Card(title: "백그라운드 항목 (\(s.background.count))") {
-            Text("로그인 시 자동 실행되거나 백그라운드에서 도는 에이전트·데몬·권한 헬퍼입니다. 앱을 지워도 남는 경우가 많아, 실행 파일이나 소유 앱이 사라진 항목은 잔여로 표시하고 기본 선택합니다. 제거하면 즉시 중지하고 휴지통으로 옮깁니다(시스템 항목은 관리자 암호 필요).")
+        Card(title: L("백그라운드 항목 (\(s.background.count))")) {
+            Text(L("로그인 시 자동 실행되거나 백그라운드에서 도는 에이전트·데몬·권한 헬퍼입니다. 앱을 지워도 남는 경우가 많아, 실행 파일이나 소유 앱이 사라진 항목은 잔여로 표시하고 기본 선택합니다. 제거하면 즉시 중지하고 휴지통으로 옮깁니다(시스템 항목은 관리자 암호 필요)."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("다시 찾기") { s.loadApps() }
+                Button(L("다시 찾기")) { s.loadApps() }
                 Spacer()
-                Text("잔여 \(s.background.filter(\.orphan).count)개").foregroundStyle(.secondary).font(.callout)
-                Button("선택 항목 중지·제거…") { confirmBackground = true }.disabled(!s.background.contains(where: \.selected))
+                Text(L("잔여 \(s.background.filter(\.orphan).count)개")).foregroundStyle(.secondary).font(.callout)
+                Button(L("선택 항목 중지·제거…")) { confirmBackground = true }.disabled(!s.background.contains(where: \.selected))
             }
             ForEach($s.background) { $b in BackgroundRow(item: $b) }
         }
-        Card(title: "삭제된 앱의 잔여 파일") {
-            Text("이미 지운 앱이 남긴 설정·캐시입니다. 이름만으로 판별하므로 기본 선택 해제 상태이며, 확인 후 선택하세요.")
+        Card(title: L("삭제된 앱의 잔여 파일")) {
+            Text(L("이미 지운 앱이 남긴 설정·캐시입니다. 이름만으로 판별하므로 기본 선택 해제 상태이며, 확인 후 선택하세요."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("잔여 파일 찾기") { s.scanOrphans() }.disabled(s.loading || s.apps.isEmpty)
+                Button(L("잔여 파일 찾기")) { s.scanOrphans() }.disabled(s.loading || s.apps.isEmpty)
                 Spacer()
                 if !s.orphans.isEmpty {
-                    Button("선택 항목 휴지통으로…") { confirmOrphans = true }.disabled(!s.orphans.contains(where: \.selected))
+                    Button(L("선택 항목 휴지통으로…")) { confirmOrphans = true }.disabled(!s.orphans.contains(where: \.selected))
                 }
             }
             ForEach($s.orphans) { $item in ItemRow(item: $item) }
         }
         .onAppear { if s.apps.isEmpty { s.loadApps() } }
         .sheet(isPresented: $confirmApp) {
-            ReviewSheet(title: "\(s.selected?.name ?? "앱") 삭제 확인",
-                        message: "아래 항목을 확인한 뒤 삭제하세요. 앱이 실행 중이면 먼저 종료하고, 백그라운드 항목은 중지한 뒤 휴지통으로 옮깁니다. 관리자 소유 항목은 Finder가 관리자 암호를 물을 수 있습니다.",
-                        rows: (s.selected.map { [ReviewRow(name: $0.name + ".app", detail: "앱 본체 · " + Fmt.size(Double(s.appSize)), path: $0.url.path)] } ?? [])
-                            + s.leftovers.filter(\.selected).map { ReviewRow(name: $0.name, detail: "관련 파일 · " + Fmt.size(Double($0.size)), path: $0.url.path) }
-                            + s.appBackground.filter(\.selected).map { ReviewRow(name: $0.label, detail: $0.kind.rawValue + ($0.needsAdmin ? " · 관리자 암호 필요" : ""), path: $0.url.path) },
-                        action: "삭제") { Task { await s.uninstall() } }
+            ReviewSheet(title: L("\(s.selected?.name ?? L("앱")) 삭제 확인"),
+                        message: L("아래 항목을 확인한 뒤 삭제하세요. 앱이 실행 중이면 먼저 종료하고, 백그라운드 항목은 중지한 뒤 휴지통으로 옮깁니다. 관리자 소유 항목은 Finder가 관리자 암호를 물을 수 있습니다."),
+                        rows: (s.selected.map { [ReviewRow(name: $0.name + ".app", detail: L("앱 본체 · ") + Fmt.size(Double(s.appSize)), path: $0.url.path)] } ?? [])
+                            + s.leftovers.filter(\.selected).map { ReviewRow(name: $0.name, detail: L("관련 파일 · ") + Fmt.size(Double($0.size)), path: $0.url.path) }
+                            + s.appBackground.filter(\.selected).map { ReviewRow(name: $0.label, detail: T($0.kind.rawValue) + ($0.needsAdmin ? L(" · 관리자 암호 필요") : ""), path: $0.url.path) },
+                        action: L("삭제")) { Task { await s.uninstall() } }
         }
         .sheet(isPresented: $confirmBackground) {
-            ReviewSheet(title: "백그라운드 항목 제거 확인",
-                        message: "선택한 항목을 중지하고 휴지통으로 옮깁니다. 해당 앱의 자동 업데이트·동기화 같은 기능이 멈출 수 있습니다.",
-                        rows: s.background.filter(\.selected).map { ReviewRow(name: $0.label, detail: "\($0.kind.rawValue) · \($0.status)", path: $0.url.path, warn: !$0.orphan) },
-                        action: "중지 후 제거") { Task { await s.removeBackground() } }
+            ReviewSheet(title: L("백그라운드 항목 제거 확인"),
+                        message: L("선택한 항목을 중지하고 휴지통으로 옮깁니다. 해당 앱의 자동 업데이트·동기화 같은 기능이 멈출 수 있습니다."),
+                        rows: s.background.filter(\.selected).map { ReviewRow(name: $0.label, detail: "\(T($0.kind.rawValue)) · \($0.status)", path: $0.url.path, warn: !$0.orphan) },
+                        action: L("중지 후 제거")) { Task { await s.removeBackground() } }
         }
         .sheet(isPresented: $confirmOrphans) {
-            ReviewSheet(title: "잔여 파일 삭제 확인",
-                        message: "이름으로만 판별한 항목입니다. 사용 중인 앱의 파일이 아닌지 확인하세요.",
+            ReviewSheet(title: L("잔여 파일 삭제 확인"),
+                        message: L("이름으로만 판별한 항목입니다. 사용 중인 앱의 파일이 아닌지 확인하세요."),
                         rows: s.orphans.filter(\.selected).map { ReviewRow(name: $0.name, detail: Fmt.size(Double($0.size)), path: $0.url.path) },
-                        action: "휴지통으로 이동") { Task { await s.removeOrphans() } }
+                        action: L("휴지통으로 이동")) { Task { await s.removeOrphans() } }
         }
     }
 }
@@ -394,7 +394,7 @@ struct TrashFailureCard: View {
     var working = false
 
     var body: some View {
-        Card(title: "옮기지 못한 항목 (\(failures.count))") {
+        Card(title: L("옮기지 못한 항목 (\(failures.count))")) {
             ForEach(failures) { f in
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
@@ -403,24 +403,24 @@ struct TrashFailureCard: View {
                     }
                     Spacer()
                     Button { NSWorkspace.shared.activateFileViewerSelecting([f.url]) } label: { Image(systemName: "magnifyingglass") }
-                        .buttonStyle(.borderless).help("Finder에서 보기")
-                        .accessibilityLabel("Finder에서 보기")
+                        .buttonStyle(.borderless).help(L("Finder에서 보기"))
+                        .accessibilityLabel(L("Finder에서 보기"))
                 }
                 .font(.callout)
             }
             if failures.contains(where: \.needsPrivacyPermission) {
-                Text("시스템 설정 > 개인정보 보호 및 보안에서 위에 적힌 권한을 Corewise에 허용하고 Corewise를 다시 열어 주세요. " + hint)
+                Text(L("시스템 설정 > 개인정보 보호 및 보안에서 위에 적힌 권한을 Corewise에 허용하고 Corewise를 다시 열어 주세요. ") + hint)
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 if failures.contains(where: \.needsPrivacyPermission) {
-                    Button("개인정보 보호 설정 열기") {
+                    Button(L("개인정보 보호 설정 열기")) {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                             NSWorkspace.shared.open(url)
                         }
                     }
                 }
-                if let retry { Button("남은 항목 다시 시도", action: retry).disabled(working) }
+                if let retry { Button(L("남은 항목 다시 시도"), action: retry).disabled(working) }
             }
         }
     }
@@ -435,13 +435,13 @@ struct BackgroundRow: View {
                 .foregroundStyle(item.orphan ? .orange : .secondary).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.label).lineLimit(1).truncationMode(.middle)
-                Text("\(item.kind.rawValue) · \(item.status)").font(.caption).foregroundStyle(item.orphan ? .orange : .secondary)
+                Text("\(T(item.kind.rawValue)) · \(item.status)").font(.caption).foregroundStyle(item.orphan ? .orange : .secondary)
             }
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
                 .buttonStyle(.borderless).help(item.program ?? item.url.path)
-                .accessibilityLabel("Finder에서 보기")
+                .accessibilityLabel(L("Finder에서 보기"))
             Spacer()
-            if item.needsAdmin { Image(systemName: "lock.fill").foregroundStyle(.tertiary).help("관리자 암호 필요") }
+            if item.needsAdmin { Image(systemName: "lock.fill").foregroundStyle(.tertiary).help(L("관리자 암호 필요")) }
         }
         .font(.callout)
     }
@@ -469,7 +469,7 @@ struct ReviewSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.weight(.semibold))
             Text(message).font(.callout).foregroundStyle(.secondary)
-            Text("\(rows.count)개 항목").font(.caption.weight(.semibold))
+            Text(L("\(rows.count)개 항목")).font(.caption.weight(.semibold))
             List(rows) { r in
                 HStack {
                     Image(systemName: r.warn ? "exclamationmark.triangle.fill" : "trash").foregroundStyle(r.warn ? .orange : .secondary)
@@ -481,18 +481,18 @@ struct ReviewSheet: View {
                     Spacer()
                     Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.path)]) } label: { Image(systemName: "magnifyingglass") }
                         .buttonStyle(.borderless)
-                        .help("Finder에서 보기")
-                        .accessibilityLabel("Finder에서 보기")
+                        .help(L("Finder에서 보기"))
+                        .accessibilityLabel(L("Finder에서 보기"))
                 }
             }
             .frame(minHeight: 220)
             if rows.contains(where: \.warn) {
-                Label("주황색 항목은 설치된 앱이 사용 중일 수 있습니다.", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                Label(L("주황색 항목은 설치된 앱이 사용 중일 수 있습니다."), systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
-            Toggle("목록을 확인했고, 휴지통으로 옮기는 데 동의합니다", isOn: $checked)
+            Toggle(L("목록을 확인했고, 휴지통으로 옮기는 데 동의합니다"), isOn: $checked)
             HStack {
                 Spacer()
-                Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("취소")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(action) { dismiss(); perform() }
                     .buttonStyle(.borderedProminent).tint(.red).disabled(!checked || rows.isEmpty)
             }

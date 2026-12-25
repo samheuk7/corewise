@@ -68,7 +68,7 @@ enum Cleaner {
             guard size > 0 else { return nil }
             let busy = cache.busy.map { run("/usr/bin/pgrep", $0) == 0 } ?? false
             return CleanItem(url: url, size: size, selected: cache.selected && !busy,
-                             label: cache.name + (busy ? " · 지금 사용 중" : ""))
+                             label: T(cache.name) + (busy ? L(" · 지금 사용 중") : ""))
         }
         .sorted { $0.size > $1.size }
     }
@@ -82,20 +82,20 @@ enum Cleaner {
             ((try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()) < old
         }
         var cats: [CleanCategory] = [
-            CleanCategory(id: "caches", title: "사용자 캐시", detail: "앱이 다시 만들어 쓰는 임시 데이터", icon: "internaldrive",
+            CleanCategory(id: "caches", title: L("사용자 캐시"), detail: L("앱이 다시 만들어 쓰는 임시 데이터"), icon: "internaldrive",
                           items: children(lib("Caches"), minSize: 1 << 20)),
-            CleanCategory(id: "logs", title: "로그 파일", detail: "앱·시스템 진단 기록", icon: "doc.text",
+            CleanCategory(id: "logs", title: L("로그 파일"), detail: L("앱·시스템 진단 기록"), icon: "doc.text",
                           items: children(lib("Logs"))),
-            CleanCategory(id: "saved", title: "저장된 앱 상태", detail: "창 복원용 데이터", icon: "macwindow",
+            CleanCategory(id: "saved", title: L("저장된 앱 상태"), detail: L("창 복원용 데이터"), icon: "macwindow",
                           items: want("saved") ? children(lib("Saved Application State")) : []),
-            CleanCategory(id: "xcode", title: "개발 도구 캐시", detail: "Xcode DerivedData · 시뮬레이터 캐시 · npm·pip·uv·Gradle·Cargo 등 패키지 캐시", icon: "hammer",
+            CleanCategory(id: "xcode", title: L("개발 도구 캐시"), detail: L("Xcode DerivedData · 시뮬레이터 캐시 · npm·pip·uv·Gradle·Cargo 등 패키지 캐시"), icon: "hammer",
                           items: children(lib("Developer/Xcode/DerivedData"))
                             + children(lib("Developer/Xcode/iOS DeviceSupport"), selected: false)
                             + children(lib("Developer/CoreSimulator/Caches"))
                             + devCaches()),
-            CleanCategory(id: "mail", title: "메일 첨부 다운로드", detail: "Mail에서 연 첨부 파일 사본. 직접 고친 파일이 있을 수 있음 (기본 해제)", icon: "paperclip",
+            CleanCategory(id: "mail", title: L("메일 첨부 다운로드"), detail: L("Mail에서 연 첨부 파일 사본. 직접 고친 파일이 있을 수 있음 (기본 해제)"), icon: "paperclip",
                           items: want("mail") ? children(lib("Containers/com.apple.mail/Data/Library/Mail Downloads"), selected: false) : []),
-            CleanCategory(id: "installers", title: "오래된 설치 파일", detail: "다운로드 폴더의 30일 지난 .dmg/.pkg/.zip (기본 해제)", icon: "shippingbox",
+            CleanCategory(id: "installers", title: L("오래된 설치 파일"), detail: L("다운로드 폴더의 30일 지난 .dmg/.pkg/.zip (기본 해제)"), icon: "shippingbox",
                           items: !want("installers") ? [] : children(home.appendingPathComponent("Downloads"), selected: false) {
                               ["dmg", "pkg", "zip", "xip"].contains($0.pathExtension.lowercased()) && isOld($0)
                           }),
@@ -271,7 +271,7 @@ enum Cleaner {
     static func finderFailure(_ message: String) -> TrashFailure.Reason {
         if message.contains("(-1743)") { return .finderAutomation }
         if message.contains("(-128)") { return .cancelled }
-        return .other("Finder가 옮기지 못했습니다. " + message.trimmingCharacters(in: .whitespacesAndNewlines))
+        return .other(L("Finder가 옮기지 못했습니다. ") + message.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// 끊어진 심볼릭 링크도 남아 있는 것으로 본다.
@@ -309,11 +309,11 @@ struct TrashFailure: Identifiable {
 
     var message: String {
         switch reason {
-        case .appManagement: return "macOS가 막았습니다. 앱 관리 권한이 필요합니다."
-        case .fullDiskAccess: return "macOS가 막았습니다. 전체 디스크 접근 권한이 필요합니다."
-        case .otherOwner: return "관리자 소유 항목입니다. Finder에서 직접 휴지통으로 옮겨 주세요."
-        case .finderAutomation: return "관리자 소유 항목입니다. 개인정보 보호 및 보안 > 자동화에서 Corewise 아래의 Finder를 켜 주세요."
-        case .cancelled: return "관리자 암호 입력을 취소해 그대로 두었습니다."
+        case .appManagement: return L("macOS가 막았습니다. 앱 관리 권한이 필요합니다.")
+        case .fullDiskAccess: return L("macOS가 막았습니다. 전체 디스크 접근 권한이 필요합니다.")
+        case .otherOwner: return L("관리자 소유 항목입니다. Finder에서 직접 휴지통으로 옮겨 주세요.")
+        case .finderAutomation: return L("관리자 소유 항목입니다. 개인정보 보호 및 보안 > 자동화에서 Corewise 아래의 Finder를 켜 주세요.")
+        case .cancelled: return L("관리자 암호 입력을 취소해 그대로 두었습니다.")
         case .other(let text): return text
         }
     }

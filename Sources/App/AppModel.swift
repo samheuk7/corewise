@@ -86,7 +86,7 @@ final class AppModel: ObservableObject {
         if !Machine.supportsTurbo, loaded.turbo != .system { loaded.turbo = .system }
         config = loaded
         boostApps = UserDefaults.standard.stringArray(forKey: "boostApps") ?? Self.defaultBoostApps
-        do { try SMC.shared.open() } catch { smcError = "\(error)" }
+        do { try SMC.shared.open() } catch { smcError = T("\(error)") }
         if loaded != stored { automatically { saveConfig() } }
         refresh()
         refreshBoost()
@@ -184,8 +184,8 @@ final class AppModel: ObservableObject {
             // 바뀐 것처럼 보이지만 실제로는 적용되지 않는 일이 없게 함.
             let fm = FileManager.default
             if !automaticChange { configSaveError = fm.fileExists(atPath: Paths.configDir.path) && !fm.isWritableFile(atPath: Paths.configDir.path)
-                ? "이 계정은 관리자가 아니라서 팬·충전·터보 설정을 바꿀 수 없습니다. 관리자 계정으로 로그인해 바꾸세요."
-                : "설정을 저장하지 못했습니다: \(error.localizedDescription)" }
+                ? L("이 계정은 관리자가 아니라서 팬·충전·터보 설정을 바꿀 수 없습니다. 관리자 계정으로 로그인해 바꾸세요.")
+                : L("설정을 저장하지 못했습니다: \(error.localizedDescription)") }
             if let d = try? Data(contentsOf: Paths.config), let saved = try? JSON.dec.decode(FanConfig.self, from: d), saved != config {
                 revertingConfig = true
                 config = saved

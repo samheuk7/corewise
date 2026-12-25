@@ -20,10 +20,10 @@ final class MenuBarHider: NSObject, ObservableObject {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .smart: return "메뉴바에서 마우스가 벗어나면"
-            case .timed: return "일정 시간 뒤"
-            case .focus: return "다른 앱으로 전환하면"
-            case .never: return "자동으로 숨기지 않음"
+            case .smart: return L("메뉴바에서 마우스가 벗어나면")
+            case .timed: return L("일정 시간 뒤")
+            case .focus: return L("다른 앱으로 전환하면")
+            case .never: return L("자동으로 숨기지 않음")
             }
         }
     }
@@ -126,15 +126,15 @@ final class MenuBarHider: NSObject, ObservableObject {
         t.button?.target = self
         t.button?.action = #selector(toggleClicked)
         t.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        t.button?.toolTip = "클릭: 숨긴 아이콘 펼치기/숨기기 · ⌥클릭: 항상 숨김까지 모두 보기"
+        t.button?.toolTip = L("클릭: 숨긴 아이콘 펼치기/숨기기 · ⌥클릭: 항상 숨김까지 모두 보기")
         toggle = t
         sepHidden = makeItem("CorewiseHiderSeparator")
-        sepHidden?.button?.toolTip = "⌘+드래그로 이 선 왼쪽에 둔 아이콘이 숨겨집니다"
-        sepHidden?.button?.setAccessibilityLabel("숨김 구분선")
+        sepHidden?.button?.toolTip = L("⌘+드래그로 이 선 왼쪽에 둔 아이콘이 숨겨집니다")
+        sepHidden?.button?.setAccessibilityLabel(L("숨김 구분선"))
         if alwaysHiddenEnabled {
             sepAlways = makeItem("CorewiseHiderAlways")
-            sepAlways?.button?.toolTip = "이 선 왼쪽 아이콘은 ⌥클릭할 때만 보입니다"
-            sepAlways?.button?.setAccessibilityLabel("항상 숨김 구분선")
+            sepAlways?.button?.toolTip = L("이 선 왼쪽 아이콘은 ⌥클릭할 때만 보입니다")
+            sepAlways?.button?.setAccessibilityLabel(L("항상 숨김 구분선"))
         }
         startWatching()
         registerHotkey()
@@ -390,7 +390,7 @@ final class MenuBarHider: NSObject, ObservableObject {
     enum Spacing: String, CaseIterable, Identifiable {
         case standard, compact, tight
         var id: String { rawValue }
-        var title: String { ["standard": "기본", "compact": "좁게", "tight": "아주 좁게"][rawValue]! }
+        var title: String { ["standard": L("기본"), "compact": L("좁게"), "tight": L("아주 좁게")][rawValue]! }
         var values: (spacing: Int, padding: Int)? {
             switch self { case .standard: return nil; case .compact: return (8, 6); case .tight: return (4, 4) }
         }
@@ -429,7 +429,7 @@ final class MenuBarHider: NSObject, ObservableObject {
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = state == .hidden ? "숨긴 아이콘 펼치기" : "숨긴 아이콘 접기"
+        img.accessibilityDescription = state == .hidden ? L("숨긴 아이콘 펼치기") : L("숨긴 아이콘 접기")
         return img
     }
 

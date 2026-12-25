@@ -9,13 +9,14 @@
 <details>
 <summary><b>English</b></summary>
 
-Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves or your own curve, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, cleanup tools (caches, large files, duplicates, similar photos, app removal), a security settings check, Homebrew app updates and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops. On Intel Macs the charge limit is stored in hardware, so it also holds during sleep and while the Mac is off.
+Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves or your own curve, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, cleanup tools (caches, large files, duplicates, similar photos, app removal), a security settings check, Homebrew app updates and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is Korean only, for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops. On Intel Macs the charge limit is stored in hardware, so it also holds during sleep and while the Mac is off.
 
 - **Status:** beta. Checked on a MacBookPro16,4 (Intel). On Apple Silicon, fan and charge control is experimental and off by default (monitoring works).
 - **Install:** download `Corewise-<version>.pkg` from [Releases](https://github.com/samheuk7/corewise/releases) (one file for every Mac) and follow the installer. It installs the app and the daemon. The app isn't notarized yet: if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
+- **Language:** Korean and English. The app follows your Mac's language; Macs set to any other language get English. Text from the installer and uninstall script is Korean.
 - **First run:** nothing is controlled until you choose features in the welcome window.
 - **Updates:** once a day the app reads the release list on GitHub and tells you about a new version. It never installs anything by itself; turn it off in Settings.
-- **Remove:** Dashboard > Settings > Corewise 제거, or `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
+- **Remove:** Dashboard > Settings > Uninstall Corewise, or `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
 - **Notes:** only administrator accounts can change fan, charge and turbo settings. Don't run another fan control app at the same time. Corewise uses undocumented SMC keys and comes with no warranty (MIT License).
 - **Issues:** reports in English are welcome at [Issues](https://github.com/samheuk7/corewise/issues). Please include the output of `sudo /Library/PrivilegedHelperTools/corewised --probe`.
 
@@ -40,6 +41,8 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 - **보안 점검** — FileVault, 방화벽, Gatekeeper, 시스템 무결성 보호(SIP)가 켜져 있는지 확인. 설정을 바꾸거나 악성 코드를 검사하지는 않습니다.
 - **앱 업데이트** — Homebrew로 설치한 앱의 새 버전 확인과 업데이트. 버튼을 누를 때만 인터넷에 연결합니다.
 - **새 버전 알림** — 하루에 한 번 GitHub의 Corewise 배포 목록을 읽어 새 버전이 있으면 알립니다. 자동으로 내려받거나 설치하지 않으며, 첫 실행 안내나 대시보드 **설정**에서 끌 수 있습니다.
+
+- **화면 언어** — 한국어와 영어. Mac의 언어를 따르고, 다른 언어를 쓰는 Mac에서는 영어로 나옵니다. **시스템 설정 > 일반 > 언어 및 지역 > 응용 프로그램**에서 Corewise만 따로 바꿀 수 있습니다. 통신사 신고 문구와 보고서는 한국어로만 만듭니다.
 
 ## 구성
 - `Corewise.app` — 메뉴바 팝업 + 대시보드 창. 모니터링·정리·디스플레이는 일반 권한으로 동작합니다.
@@ -97,6 +100,7 @@ SMC나 root 권한 없이 실행됩니다.
 ```bash
 swift test
 ```
+화면 문구를 추가하거나 바꾸면 `scripts/check-localization.py`로 빠진 영어 번역을 확인합니다. 원문은 `L("한국어")`로 쓰고, 번역은 `Resources/en.lproj/Localizable.strings`에 넣습니다.
 `Package.swift`는 테스트 전용입니다. 앱과 데몬 빌드는 계속 `build.sh`가 담당합니다.
 push와 pull request마다 GitHub Actions가 빌드와 테스트를 실행합니다.
 

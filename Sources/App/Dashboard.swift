@@ -6,10 +6,10 @@ enum Page: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .overview: return "개요"; case .cpu: return "CPU"; case .memory: return "메모리"; case .gpu: return "GPU"
-        case .storage: return "저장소·네트워크"; case .internet: return "인터넷"; case .battery: return "배터리"; case .fans: return "팬·온도"; case .displays: return "디스플레이"
-        case .cleaner: return "불필요한 파일 정리"; case .space: return "저장 공간 분석"; case .duplicates: return "중복 파일"
-        case .photos: return "비슷한 사진"; case .uninstaller: return "앱 제거"; case .security: return "보안 점검"; case .updates: return "앱 업데이트"; case .settings: return "설정"
+        case .overview: return L("개요"); case .cpu: return "CPU"; case .memory: return L("메모리"); case .gpu: return "GPU"
+        case .storage: return L("저장소·네트워크"); case .internet: return L("인터넷"); case .battery: return L("배터리"); case .fans: return L("팬·온도"); case .displays: return L("디스플레이")
+        case .cleaner: return L("불필요한 파일 정리"); case .space: return L("저장 공간 분석"); case .duplicates: return L("중복 파일")
+        case .photos: return L("비슷한 사진"); case .uninstaller: return L("앱 제거"); case .security: return L("보안 점검"); case .updates: return L("앱 업데이트"); case .settings: return L("설정")
         }
     }
     var icon: String {
@@ -30,10 +30,10 @@ struct DashboardView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: Binding(get: { page }, set: { if let p = $0 { page = p } })) {
-                Section("모니터링") { ForEach([Page.overview, .cpu, .memory, .gpu, .storage, .internet]) { link($0) } }
-                Section("제어") { ForEach([Page.fans, .battery, .displays]) { link($0) } }
-                Section("정리") { ForEach([Page.cleaner, .space, .duplicates, .photos, .uninstaller]) { link($0) } }
-                Section("점검") { ForEach([Page.security, .updates]) { link($0) } }
+                Section(L("모니터링")) { ForEach([Page.overview, .cpu, .memory, .gpu, .storage, .internet]) { link($0) } }
+                Section(L("제어")) { ForEach([Page.fans, .battery, .displays]) { link($0) } }
+                Section(L("정리")) { ForEach([Page.cleaner, .space, .duplicates, .photos, .uninstaller]) { link($0) } }
+                Section(L("점검")) { ForEach([Page.security, .updates]) { link($0) } }
                 Section { link(.settings) }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
@@ -80,7 +80,7 @@ struct DashboardView: View {
 struct GraphRangePicker: View {
     @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
-        Picker("그래프 기간", selection: $range) { ForEach(GraphRange.allCases) { Text($0.title).tag($0) } }
+        Picker(L("그래프 기간"), selection: $range) { ForEach(GraphRange.allCases) { Text($0.title).tag($0) } }
             .pickerStyle(.segmented).fixedSize()
     }
 }
@@ -107,29 +107,29 @@ struct OverviewPage: View {
     var body: some View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
         LazyVGrid(columns: cols, spacing: 10) {
-            Tile(icon: "cpu", title: "CPU 사용률", value: Fmt.pct(model.cpu.total), sub: "사용자 \(Fmt.pct(model.cpu.user)) · 시스템 \(Fmt.pct(model.cpu.system))",
+            Tile(icon: "cpu", title: L("CPU 사용률"), value: Fmt.pct(model.cpu.total), sub: L("사용자 \(Fmt.pct(model.cpu.user)) · 시스템 \(Fmt.pct(model.cpu.system))"),
                  history: model.cpuHistory.points(range), maxValue: 1, color: loadColor(model.cpu.total))
-            Tile(icon: "memorychip", title: "메모리", value: Fmt.pct(model.memory.usedRatio) + " · \(Fmt.bytes(model.memory.used))",
+            Tile(icon: "memorychip", title: L("메모리"), value: Fmt.pct(model.memory.usedRatio) + " · \(Fmt.bytes(model.memory.used))",
                  sub: pressureText(model.memory.pressure), history: model.memHistory.points(range), maxValue: 1, color: .purple)
             Tile(icon: GPUIcon.name, title: "GPU", value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), sub: model.gpus.map(\.name).joined(separator: ", "),
                  history: model.gpuHistory.points(range), maxValue: 1, color: .blue)
-            Tile(icon: "thermometer.medium", title: "CPU 온도", value: model.cpuTemp.map { String(format: "%.1f°C", $0) } ?? "--",
+            Tile(icon: "thermometer.medium", title: L("CPU 온도"), value: model.cpuTemp.map { String(format: "%.1f°C", $0) } ?? "--",
                  sub: model.gpuTemp.map { String(format: "GPU %.1f°C", $0) }, history: model.tempHistory.points(range), maxValue: 105, color: .orange)
-            Tile(icon: "fan", title: "팬", value: Metric.fanPercent(model.fans).map(Fmt.pct) ?? "팬 없음", sub: model.maxFanRPM.map { "\(Int($0)) RPM · \(model.config.mode.title)" },
+            Tile(icon: "fan", title: L("팬"), value: Metric.fanPercent(model.fans).map(Fmt.pct) ?? L("팬 없음"), sub: model.maxFanRPM.map { "\(Int($0)) RPM · \(T(model.config.mode.title))" },
                  history: model.fans.isEmpty ? [] : model.fanHistory.points(range), color: .blue)
-            Tile(icon: model.battery.present ? Metric.batterySymbol(model.battery.percent, charging: model.battery.charging) : "powerplug", title: "배터리", value: model.battery.present ? "\(model.battery.percent)%" : "없음",
-                 sub: model.battery.healthPercent.map { String(format: "건강 %.0f%% · 사이클 %d", $0, model.battery.cycleCount ?? 0) },
+            Tile(icon: model.battery.present ? Metric.batterySymbol(model.battery.percent, charging: model.battery.charging) : "powerplug", title: L("배터리"), value: model.battery.present ? "\(model.battery.percent)%" : L("없음"),
+                 sub: model.battery.healthPercent.map { String(format: L("건강 %.0f%% · 사이클 %d"), $0, model.battery.cycleCount ?? 0) },
                  ratio: model.battery.present ? Double(model.battery.percent) / 100 : nil, color: .green)
-            Tile(icon: "arrow.down.circle", title: "다운로드", value: Fmt.rate(model.network.down), sub: model.network.localIP, history: model.downHistory.points(range), color: .indigo)
-            Tile(icon: "arrow.up.circle", title: "업로드", value: Fmt.rate(model.network.up), history: model.upHistory.points(range), color: .pink)
-            Tile(icon: "internaldrive", title: "저장소", value: Fmt.pct(model.disk.usedRatio) + " 사용", sub: "\(Fmt.size(model.disk.free)) 여유 · 읽기 \(Fmt.rate(model.disk.readRate)) · 쓰기 \(Fmt.rate(model.disk.writeRate))",
+            Tile(icon: "arrow.down.circle", title: L("다운로드"), value: Fmt.rate(model.network.down), sub: model.network.localIP, history: model.downHistory.points(range), color: .indigo)
+            Tile(icon: "arrow.up.circle", title: L("업로드"), value: Fmt.rate(model.network.up), history: model.upHistory.points(range), color: .pink)
+            Tile(icon: "internaldrive", title: L("저장소"), value: Fmt.pct(model.disk.usedRatio) + L(" 사용"), sub: L("\(Fmt.size(model.disk.free)) 여유 · 읽기 \(Fmt.rate(model.disk.readRate)) · 쓰기 \(Fmt.rate(model.disk.writeRate))"),
                  history: model.readHistory.points(range), color: .brown)
         }
-        Card(title: "CPU 사용 상위 프로세스") { ProcessTable(items: Array(model.processes.sorted { $0.cpu > $1.cpu }.prefix(6)), sortByCPU: true) }
+        Card(title: L("CPU 사용 상위 프로세스")) { ProcessTable(items: Array(model.processes.sorted { $0.cpu > $1.cpu }.prefix(6)), sortByCPU: true) }
     }
 }
 
-func pressureText(_ p: Int) -> String { p >= 4 ? "메모리 압력 위험" : p >= 2 ? "메모리 압력 경고" : "메모리 압력 정상" }
+func pressureText(_ p: Int) -> String { p >= 4 ? L("메모리 압력 위험") : p >= 2 ? L("메모리 압력 경고") : L("메모리 압력 정상") }
 
 struct ProcessTable: View {
     var items: [ProcessUsage]
@@ -147,7 +147,7 @@ struct ProcessTable: View {
                 }
                 .font(.callout)
             }
-            Text("CPU %는 코어 1개 = 100% 기준 · 현재 사용자 권한으로 볼 수 있는 프로세스").font(.caption2).foregroundStyle(.tertiary)
+            Text(L("CPU %는 코어 1개 = 100% 기준 · 현재 사용자 권한으로 볼 수 있는 프로세스")).font(.caption2).foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -159,26 +159,26 @@ struct CPUPage: View {
     @ObservedObject var model: AppModel
     @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
-        Card(title: "전체 사용률 \(Fmt.pct(model.cpu.total))") {
+        Card(title: L("전체 사용률 \(Fmt.pct(model.cpu.total))")) {
             Sparkline(values: model.cpuHistory.points(range), maxValue: 1, color: loadColor(model.cpu.total)).frame(height: 80)
-            Row(label: "사용자", value: Fmt.pct(model.cpu.user))
-            Row(label: "시스템", value: Fmt.pct(model.cpu.system))
-            Row(label: "칩", value: Machine.chip)
-            if let t = model.cpuTemp { Row(label: "온도", value: String(format: "%.1f°C", t)) }
+            Row(label: L("사용자"), value: Fmt.pct(model.cpu.user))
+            Row(label: L("시스템"), value: Fmt.pct(model.cpu.system))
+            Row(label: L("칩"), value: Machine.chip)
+            if let t = model.cpuTemp { Row(label: L("온도"), value: String(format: "%.1f°C", t)) }
         }
         if Machine.supportsTurbo { TurboCard(model: model) }
-        Card(title: "코어별 사용률 (\(model.cpu.cores.count)개)") {
+        Card(title: L("코어별 사용률 (\(model.cpu.cores.count)개)")) {
             let cols = [GridItem(.adaptive(minimum: 120), spacing: 10)]
             LazyVGrid(columns: cols, alignment: .leading, spacing: 8) {
                 ForEach(Array(model.cpu.cores.enumerated()), id: \.offset) { i, v in
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack { Text("코어 \(i + 1)").font(.caption); Spacer(); Text(Fmt.pct(v)).font(.caption).monospacedDigit() }
+                        HStack { Text(L("코어 \(i + 1)")).font(.caption); Spacer(); Text(Fmt.pct(v)).font(.caption).monospacedDigit() }
                         Bar(value: v, color: loadColor(v))
                     }
                 }
             }
         }
-        Card(title: "CPU 사용 상위 프로세스") { ProcessTable(items: Array(model.processes.sorted { $0.cpu > $1.cpu }.prefix(12)), sortByCPU: true) }
+        Card(title: L("CPU 사용 상위 프로세스")) { ProcessTable(items: Array(model.processes.sorted { $0.cpu > $1.cpu }.prefix(12)), sortByCPU: true) }
     }
 }
 
@@ -189,17 +189,17 @@ struct MemoryPage: View {
     @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         let m = model.memory
-        Card(title: "사용 중 \(Fmt.bytes(m.used)) / \(Fmt.bytes(m.total))") {
+        Card(title: L("사용 중 \(Fmt.bytes(m.used)) / \(Fmt.bytes(m.total))")) {
             Sparkline(values: model.memHistory.points(range), maxValue: 1, color: .purple).frame(height: 80)
             Bar(value: m.usedRatio, color: m.pressure >= 2 ? .orange : .purple)
-            Row(label: "앱 메모리", value: Fmt.bytes(m.app))
-            Row(label: "와이어드", value: Fmt.bytes(m.wired))
-            Row(label: "압축됨", value: Fmt.bytes(m.compressed))
-            Row(label: "캐시된 파일", value: Fmt.bytes(m.cached))
-            Row(label: "스왑 사용", value: "\(Fmt.bytes(m.swapUsed)) / \(Fmt.bytes(m.swapTotal))")
-            Row(label: "메모리 압력", value: pressureText(m.pressure))
+            Row(label: L("앱 메모리"), value: Fmt.bytes(m.app))
+            Row(label: L("와이어드"), value: Fmt.bytes(m.wired))
+            Row(label: L("압축됨"), value: Fmt.bytes(m.compressed))
+            Row(label: L("캐시된 파일"), value: Fmt.bytes(m.cached))
+            Row(label: L("스왑 사용"), value: "\(Fmt.bytes(m.swapUsed)) / \(Fmt.bytes(m.swapTotal))")
+            Row(label: L("메모리 압력"), value: pressureText(m.pressure))
         }
-        Card(title: "메모리 사용 상위 프로세스") { ProcessTable(items: Array(model.processes.sorted { $0.memory > $1.memory }.prefix(12)), sortByCPU: false) }
+        Card(title: L("메모리 사용 상위 프로세스")) { ProcessTable(items: Array(model.processes.sorted { $0.memory > $1.memory }.prefix(12)), sortByCPU: false) }
     }
 }
 
@@ -209,7 +209,7 @@ struct GPUPage: View {
     @ObservedObject var model: AppModel
     @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
-        Card(title: "GPU 사용률") {
+        Card(title: L("GPU 사용률")) {
             Sparkline(values: model.gpuHistory.points(range), maxValue: 1, color: .blue).frame(height: 80)
             ForEach(model.gpus) { g in
                 VStack(alignment: .leading, spacing: 2) {
@@ -217,10 +217,10 @@ struct GPUPage: View {
                     Bar(value: g.utilization, color: .blue)
                 }
             }
-            if model.gpus.isEmpty { Text("GPU 정보를 읽을 수 없습니다.").foregroundStyle(.secondary) }
+            if model.gpus.isEmpty { Text(L("GPU 정보를 읽을 수 없습니다.")).foregroundStyle(.secondary) }
         }
-        Card(title: "GPU 온도") {
-            ForEach(model.sensors.filter { $0.group == .gpu }) { s in Row(label: s.name, value: String(format: "%.1f°C", s.value)) }
+        Card(title: L("GPU 온도")) {
+            ForEach(model.sensors.filter { $0.group == .gpu }) { s in Row(label: T(s.name), value: String(format: "%.1f°C", s.value)) }
         }
     }
 }
@@ -232,22 +232,22 @@ struct StoragePage: View {
     @AppStorage("graph.range") private var range: GraphRange = .recent
     var body: some View {
         let d = model.disk
-        Card(title: "저장소 \(Fmt.pct(d.usedRatio)) 사용") {
+        Card(title: L("저장소 \(Fmt.pct(d.usedRatio)) 사용")) {
             Bar(value: d.usedRatio, color: d.usedRatio > 0.9 ? .red : .brown)
-            Row(label: "사용", value: "\(Fmt.size(d.total - d.free)) (\(Fmt.pct(d.usedRatio)))")
-            Row(label: "사용 가능", value: "\(Fmt.size(d.free)) (\(Fmt.pct(1 - d.usedRatio)))")
-            Row(label: "전체", value: Fmt.size(d.total))
-            Row(label: "읽기", value: Fmt.rate(d.readRate))
+            Row(label: L("사용"), value: "\(Fmt.size(d.total - d.free)) (\(Fmt.pct(d.usedRatio)))")
+            Row(label: L("사용 가능"), value: "\(Fmt.size(d.free)) (\(Fmt.pct(1 - d.usedRatio)))")
+            Row(label: L("전체"), value: Fmt.size(d.total))
+            Row(label: L("읽기"), value: Fmt.rate(d.readRate))
             Sparkline(values: model.readHistory.points(range), color: .brown).frame(height: 40)
-            Row(label: "쓰기", value: Fmt.rate(d.writeRate))
+            Row(label: L("쓰기"), value: Fmt.rate(d.writeRate))
             Sparkline(values: model.writeHistory.points(range), color: .orange).frame(height: 40)
-            Button("불필요한 파일 정리로 공간 확보…") { DashboardWindow.shared.navigate(.cleaner) }
+            Button(L("불필요한 파일 정리로 공간 확보…")) { DashboardWindow.shared.navigate(.cleaner) }
         }
-        Card(title: "네트워크") {
-            Row(label: "인터페이스 / IP", value: "\(model.network.interface ?? "-") · \(model.network.localIP ?? "연결 안 됨")")
-            Row(label: "다운로드", value: Fmt.rate(model.network.down))
+        Card(title: L("네트워크")) {
+            Row(label: L("인터페이스 / IP"), value: "\(model.network.interface ?? "-") · \(model.network.localIP ?? L("연결 안 됨"))")
+            Row(label: L("다운로드"), value: Fmt.rate(model.network.down))
             Sparkline(values: model.downHistory.points(range), color: .indigo).frame(height: 40)
-            Row(label: "업로드", value: Fmt.rate(model.network.up))
+            Row(label: L("업로드"), value: Fmt.rate(model.network.up))
             Sparkline(values: model.upHistory.points(range), color: .pink).frame(height: 40)
         }
     }
@@ -260,59 +260,59 @@ struct BatteryPage: View {
     var body: some View {
         let b = model.battery
         if !b.present {
-            Card(title: "배터리 없음") { Text("이 Mac에는 배터리가 없습니다.").foregroundStyle(.secondary) }
+            Card(title: L("배터리 없음")) { Text(L("이 Mac에는 배터리가 없습니다.")).foregroundStyle(.secondary) }
         } else {
-            Card(title: "실제 충전량 \(b.percent)%") {
+            Card(title: L("실제 충전량 \(b.percent)%")) {
                 Bar(value: Double(b.percent) / 100, color: b.percent <= 20 ? .red : .green)
-                if let c = b.currentMAh, let f = b.fullMAh { Row(label: "현재 / 완충 용량", value: "\(c) / \(f) mAh") }
-                if let sp = b.systemPercent, sp != b.percent { Row(label: "macOS 표시값", value: "\(sp)%") }
-                Row(label: "전원", value: b.pluggedIn ? (b.charging ? "충전 중" : b.fullyCharged ? "완충" : "연결됨 · 충전 안 함") : "배터리 사용")
-                if let t = b.timeRemaining { Row(label: b.charging ? "완충까지" : "남은 시간", value: Fmt.minutes(t)) }
-                if let w = b.watts { Row(label: "전력", value: String(format: "%+.1f W", w)) }
-                if let a = b.adapterWatts { Row(label: "어댑터", value: "\(a) W") }
-                if let t = b.temperature { Row(label: "배터리 온도", value: String(format: "%.1f°C", t)) }
-                if let h = b.healthPercent { Row(label: "최대 용량(건강도)", value: String(format: "%.0f%%", h)) }
-                if let c = b.cycleCount { Row(label: "충전 사이클", value: "\(c)") }
-                if let c = b.condition { Row(label: "상태", value: c) }
+                if let c = b.currentMAh, let f = b.fullMAh { Row(label: L("현재 / 완충 용량"), value: "\(c) / \(f) mAh") }
+                if let sp = b.systemPercent, sp != b.percent { Row(label: L("macOS 표시값"), value: "\(sp)%") }
+                Row(label: L("전원"), value: b.pluggedIn ? (b.charging ? L("충전 중") : b.fullyCharged ? L("완충") : L("연결됨 · 충전 안 함")) : L("배터리 사용"))
+                if let t = b.timeRemaining { Row(label: b.charging ? L("완충까지") : L("남은 시간"), value: Fmt.minutes(t)) }
+                if let w = b.watts { Row(label: L("전력"), value: String(format: "%+.1f W", w)) }
+                if let a = b.adapterWatts { Row(label: L("어댑터"), value: "\(a) W") }
+                if let t = b.temperature { Row(label: L("배터리 온도"), value: String(format: "%.1f°C", t)) }
+                if let h = b.healthPercent { Row(label: L("최대 용량(건강도)"), value: String(format: "%.0f%%", h)) }
+                if let c = b.cycleCount { Row(label: L("충전 사이클"), value: "\(c)") }
+                if let c = b.condition { Row(label: L("상태"), value: c) }
             }
-            Card(title: "충전 관리") {
-                Toggle("과충전 방지 (충전 한도 유지)", isOn: $model.config.battery.limitEnabled)
+            Card(title: L("충전 관리")) {
+                Toggle(L("과충전 방지 (충전 한도 유지)"), isOn: $model.config.battery.limitEnabled)
                 HStack {
-                    Text("충전 한도")
+                    Text(L("충전 한도"))
                     Slider(value: Binding(get: { Double(model.config.battery.limit) },
                                           set: { model.config.battery.limit = Int($0) }), in: 50...100, step: 5)
                     Text("\(model.config.battery.limit)%").monospacedDigit().frame(width: 44)
                 }
                 .disabled(!model.config.battery.limitEnabled)
                 if model.daemon?.battery?.method == ChargeControl.Method.bclm.rawValue {
-                    Text("이 Mac은 한도를 하드웨어에 저장하므로 잠자기나 종료 중에도 한도가 지켜집니다. 다시 충전을 시작하는 지점은 Mac이 정하며, 실제로 멈추는 지점은 한도와 몇 % 다를 수 있습니다.")
+                    Text(L("이 Mac은 한도를 하드웨어에 저장하므로 잠자기나 종료 중에도 한도가 지켜집니다. 다시 충전을 시작하는 지점은 Mac이 정하며, 실제로 멈추는 지점은 한도와 몇 % 다를 수 있습니다."))
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Stepper("재충전 시작: 한도 −\(model.config.battery.sailing)%", value: $model.config.battery.sailing, in: 1...20)
+                    Stepper(L("재충전 시작: 한도 −\(model.config.battery.sailing)%"), value: $model.config.battery.sailing, in: 1...20)
                         .disabled(!model.config.battery.limitEnabled)
                 }
-                Toggle("최적화 충전: 배터리 40°C 이상이면 충전 일시정지", isOn: $model.config.battery.heatProtection)
+                Toggle(L("최적화 충전: 배터리 40°C 이상이면 충전 일시정지"), isOn: $model.config.battery.heatProtection)
                 let canDischarge = model.daemon?.battery?.canDischarge ?? true
-                Toggle("한도보다 높으면 전원 연결 중에도 한도까지 방전", isOn: $model.config.battery.dischargeToLimit)
+                Toggle(L("한도보다 높으면 전원 연결 중에도 한도까지 방전"), isOn: $model.config.battery.dischargeToLimit)
                     .disabled(!model.config.battery.limitEnabled || !canDischarge)
                 if !canDischarge {
-                    Text("이 Mac은 전원 연결 중 강제 방전을 지원하지 않습니다. 한도보다 높으면 충전만 멈추고, 전원을 빼서 쓰면 한도 아래로 내려온 뒤부터 한도가 유지됩니다.")
+                    Text(L("이 Mac은 전원 연결 중 강제 방전을 지원하지 않습니다. 한도보다 높으면 충전만 멈추고, 전원을 빼서 쓰면 한도 아래로 내려온 뒤부터 한도가 유지됩니다."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button(model.config.battery.topUp ? "완충 진행 중… (취소)" : "지금 한 번 100%까지 완충") {
+                    Button(model.config.battery.topUp ? L("완충 진행 중… (취소)") : L("지금 한 번 100%까지 완충")) {
                         model.config.battery.topUp.toggle()
                     }
                     .disabled(!b.pluggedIn || !model.config.battery.limitEnabled)
-                    Text("외출 전 등. 전원을 빼면 자동으로 한도 유지로 돌아갑니다.").font(.caption).foregroundStyle(.secondary)
+                    Text(L("외출 전 등. 전원을 빼면 자동으로 한도 유지로 돌아갑니다.")).font(.caption).foregroundStyle(.secondary)
                 }
                 if let s = model.daemon?.battery, model.daemonAlive {
-                    Label(s.reason, systemImage: s.chargingAllowed ? "bolt.fill" : "pause.circle")
+                    Label(T(s.reason), systemImage: s.chargingAllowed ? "bolt.fill" : "pause.circle")
                         .foregroundStyle(s.chargingAllowed ? .green : .orange)
                 } else {
-                    Text("충전 제어는 제어 데몬이 실행 중일 때만 동작합니다.").foregroundStyle(.orange)
+                    Text(L("충전 제어는 제어 데몬이 실행 중일 때만 동작합니다.")).foregroundStyle(.orange)
                 }
-                Text("macOS의 '배터리 충전 최적화'와 함께 쓰면 서로 간섭할 수 있으니 시스템 설정 > 배터리에서 끄는 것을 권장합니다. 한도를 70~80%로 두면 배터리 수명 저하를 크게 줄일 수 있습니다.")
+                Text(L("macOS의 '배터리 충전 최적화'와 함께 쓰면 서로 간섭할 수 있으니 시스템 설정 > 배터리에서 끄는 것을 권장합니다. 한도를 70~80%로 두면 배터리 수명 저하를 크게 줄일 수 있습니다."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -324,31 +324,31 @@ struct BatteryPage: View {
 struct FansPage: View {
     @ObservedObject var model: AppModel
     var body: some View {
-        Card(title: "팬") {
-            if model.fans.isEmpty { Text("이 Mac에는 팬이 없습니다. 온도 모니터링만 제공합니다.").foregroundStyle(.secondary) }
+        Card(title: L("팬")) {
+            if model.fans.isEmpty { Text(L("이 Mac에는 팬이 없습니다. 온도 모니터링만 제공합니다.")).foregroundStyle(.secondary) }
             ForEach(model.fans) { f in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
-                        Text(f.name); Spacer()
+                        Text(T(f.name)); Spacer()
                         Text("\(Int(f.actual)) RPM").monospacedDigit()
-                        Text(f.manual ? "수동" : "자동").font(.caption2).padding(.horizontal, 4)
+                        Text(f.manual ? L("수동") : L("자동")).font(.caption2).padding(.horizontal, 4)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
                     }
                     Bar(value: f.percent, color: .blue)
-                    Text("\(Int(f.min))–\(Int(f.max)) RPM · 목표 \(Int(f.target))").font(.caption2).foregroundStyle(.secondary)
+                    Text(L("\(Int(f.min))–\(Int(f.max)) RPM · 목표 \(Int(f.target))")).font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
-        Card(title: "모드") {
+        Card(title: L("모드")) {
             let cols = [GridItem(.adaptive(minimum: 100), spacing: 6)]
             LazyVGrid(columns: cols, spacing: 6) {
                 ForEach(FanMode.allCases) { m in
-                    Button { model.config.mode = m } label: { Text(m.title).frame(maxWidth: .infinity) }
+                    Button { model.config.mode = m } label: { Text(T(m.title)).frame(maxWidth: .infinity) }
                         .buttonStyle(.bordered).tint(model.config.mode == m ? .accentColor : nil)
                 }
             }
             .disabled(model.fans.isEmpty)
-            Text(model.config.mode.detail).font(.caption).foregroundStyle(.secondary)
+            Text(T(model.config.mode.detail)).font(.caption).foregroundStyle(.secondary)
             if model.config.mode == .fixed {
                 HStack {
                     Slider(value: $model.config.fixedPercent, in: 0...1, step: 0.05)
@@ -361,39 +361,39 @@ struct FansPage: View {
                         Text("\(Int(t))°C").monospacedDigit().frame(width: 44, alignment: .leading)
                         Slider(value: Binding(get: { model.config.custom.percents[i] },
                                               set: { model.config.custom.set(i, $0) }), in: 0...1, step: 0.05)
-                            .accessibilityLabel("\(Int(t))°C에서 팬 출력")
+                            .accessibilityLabel(L("\(Int(t))°C에서 팬 출력"))
                         Text(Fmt.pct(model.config.custom.percents[i])).monospacedDigit().frame(width: 44)
                     }
                 }
                 HStack {
-                    Button("기본값으로") { model.config.custom = CustomCurve() }.controlSize(.small)
-                    Text("사이 온도는 이어서 계산하고, \(Int(Machine.emergencyTemp))°C에 닿으면 어떤 값이든 최대로 돌립니다.").font(.caption).foregroundStyle(.secondary)
+                    Button(L("기본값으로")) { model.config.custom = CustomCurve() }.controlSize(.small)
+                    Text(L("사이 온도는 이어서 계산하고, \(Int(Machine.emergencyTemp))°C에 닿으면 어떤 값이든 최대로 돌립니다.")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             if let d = model.daemon, model.daemonAlive {
-                Text("적용 커브: \(d.effectiveCurve)" + (d.demand.map { " · 출력 \(Int($0 * 100))%" } ?? "")).font(.caption)
-                if let m = d.message { Text(m).font(.caption).foregroundStyle(.red) }
+                Text(L("적용 커브: \(T(d.effectiveCurve))") + (d.demand.map { L(" · 출력 \(Int($0 * 100))%") } ?? "")).font(.caption)
+                if let m = d.message { Text(T(m)).font(.caption).foregroundStyle(.red) }
             }
             if model.config.mode == .smart, !model.runningBoostApps.isEmpty {
-                Label("부스트: " + model.runningBoostApps.joined(separator: ", "), systemImage: "bolt.fill")
+                Label(L("부스트: ") + model.runningBoostApps.joined(separator: ", "), systemImage: "bolt.fill")
                     .font(.caption).foregroundStyle(.orange)
             }
             ForEach([Curve.silent, .work, .performance], id: \.name) { c in
                 HStack {
-                    Text(c.name).frame(width: 60, alignment: .leading)
+                    Text(T(c.name)).frame(width: 60, alignment: .leading)
                     Text(c.points.map { "\(Int($0.t + Machine.curveOffset))°→\(Int($0.p * 100))%" }.joined(separator: "  "))
                         .font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
             }
         }
-        Card(title: "모든 센서 (\(model.sensors.count))") {
+        Card(title: L("모든 센서 (\(model.sensors.count))")) {
             ForEach(SensorGroup.allCases, id: \.self) { g in
                 let items = model.sensors.filter { $0.group == g }
                 if !items.isEmpty {
-                    Text(g.title).font(.subheadline.bold()).padding(.top, 4)
+                    Text(T(g.title)).font(.subheadline.bold()).padding(.top, 4)
                     ForEach(items) { s in
                         HStack {
-                            Text(s.name).foregroundStyle(.secondary)
+                            Text(T(s.name)).foregroundStyle(.secondary)
                             Text(s.key).foregroundStyle(.tertiary).font(.caption2.monospaced())
                             Spacer()
                             Text(String(format: "%.1f°C", s.value)).monospacedDigit().foregroundStyle(tempColor(s.value))
@@ -420,42 +420,42 @@ struct SettingsPage: View {
     @AppStorage("bar.battery") var barBattery = BarDefaults.battery
 
     var body: some View {
-        Card(title: "일반") {
-            Toggle("로그인 시 자동 실행", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
-            Text("팬·충전 제어 데몬은 시스템 서비스로 항상 백그라운드에서 동작합니다(앱을 꺼도 유지).")
+        Card(title: L("일반")) {
+            Toggle(L("로그인 시 자동 실행"), isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+            Text(L("팬·충전 제어 데몬은 시스템 서비스로 항상 백그라운드에서 동작합니다(앱을 꺼도 유지)."))
                 .font(.caption).foregroundStyle(.secondary)
         }
-        Card(title: "메뉴바 표시 항목") {
-            Toggle(isOn: $barCPU) { Label("CPU 사용률 %", systemImage: "cpu") }
-            Toggle(isOn: $barMem) { Label("RAM 사용률 %", systemImage: "memorychip") }
-            Toggle(isOn: $barGPU) { Label { Text("GPU 사용률 %") } icon: { iconImage(GPUIcon.name) } }
-            Toggle(isOn: $barFan) { Label("팬 속도 % (최대 대비)", systemImage: "fan") }
-            Toggle(isOn: $barDisk) { Label("저장소 사용률 %", systemImage: "internaldrive") }
-            Toggle(isOn: $barBattery) { Label("배터리 %", systemImage: "battery.75percent") }
-            Toggle(isOn: $barTemp) { Label("CPU 온도 (°C)", systemImage: "thermometer.medium") }
-            Toggle(isOn: $barNet) { Label("네트워크 다운로드·업로드 속도", systemImage: "arrow.up.arrow.down") }
+        Card(title: L("메뉴바 표시 항목")) {
+            Toggle(isOn: $barCPU) { Label(L("CPU 사용률 %"), systemImage: "cpu") }
+            Toggle(isOn: $barMem) { Label(L("RAM 사용률 %"), systemImage: "memorychip") }
+            Toggle(isOn: $barGPU) { Label { Text(L("GPU 사용률 %")) } icon: { iconImage(GPUIcon.name) } }
+            Toggle(isOn: $barFan) { Label(L("팬 속도 % (최대 대비)"), systemImage: "fan") }
+            Toggle(isOn: $barDisk) { Label(L("저장소 사용률 %"), systemImage: "internaldrive") }
+            Toggle(isOn: $barBattery) { Label(L("배터리 %"), systemImage: "battery.75percent") }
+            Toggle(isOn: $barTemp) { Label(L("CPU 온도 (°C)"), systemImage: "thermometer.medium") }
+            Toggle(isOn: $barNet) { Label(L("네트워크 다운로드·업로드 속도"), systemImage: "arrow.up.arrow.down") }
         }
         UpdateCard()
         HiderCard()
-        Card(title: "부스트 앱 (스마트 모드에서 일하는 중이면 고성능 냉각)") {
+        Card(title: L("부스트 앱 (스마트 모드에서 일하는 중이면 고성능 냉각)")) {
             ForEach(model.boostApps, id: \.self) { id in
                 HStack {
                     Text(id).font(.callout.monospaced())
                     Spacer()
                     Button(role: .destructive) { model.boostApps.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
-                        .help("목록에서 빼기")
-                        .accessibilityLabel("\(id) 목록에서 빼기")
+                        .help(L("목록에서 빼기"))
+                        .accessibilityLabel(L("\(id) 목록에서 빼기"))
                 }
             }
-            Text("켜져 있기만 할 때는 조용히 두고, CPU 부하가 15%를 넘으면 고성능 커브로 바꿉니다.").font(.caption).foregroundStyle(.secondary)
+            Text(L("켜져 있기만 할 때는 조용히 두고, CPU 부하가 15%를 넘으면 고성능 커브로 바꿉니다.")).font(.caption).foregroundStyle(.secondary)
             HStack {
-                Button("앱 추가…") { pickApp() }
-                Button("기본값 복원") { model.boostApps = AppModel.defaultBoostApps }
+                Button(L("앱 추가…")) { pickApp() }
+                Button(L("기본값 복원")) { model.boostApps = AppModel.defaultBoostApps }
             }
         }
         UninstallCard(model: model)
-        Card(title: "개발자 후원 및 응원") { SupportSection() }
+        Card(title: L("개발자 후원 및 응원")) { SupportSection() }
     }
 
     func pickApp() {

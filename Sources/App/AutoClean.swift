@@ -74,19 +74,19 @@ final class AutoClean: ObservableObject {
         let items = Self.candidates(categories)
         let size = items.reduce(0) { $0 + $1.size }
         guard size >= Int64(schedule.minimumMB) * 1_000_000 else {
-            finish("정리할 파일이 \(schedule.minimumMB)MB보다 적어 그대로 두었습니다.", notify: false)
+            finish(L("정리할 파일이 \(schedule.minimumMB)MB보다 적어 그대로 두었습니다."), notify: false)
             return
         }
         switch schedule.action {
         case .notify:
-            finish("정리할 수 있는 파일이 \(Fmt.size(Double(size))) 있습니다. 대시보드의 불필요한 파일 정리에서 확인하세요.", notify: true)
+            finish(L("정리할 수 있는 파일이 \(Fmt.size(Double(size))) 있습니다. 대시보드의 불필요한 파일 정리에서 확인하세요."), notify: true)
         case .trash:
             // 자리에 없을 때 암호 창이 뜨지 않도록 관리자 소유 항목은 건너뛴다.
             let r = await Cleaner.moveToTrash(items.map(\.url), askFinder: false)
             let left = Set(r.failed.map(\.url))
             let moved = items.filter { !left.contains($0.url) }.reduce(0) { $0 + $1.size }
-            finish("\(r.moved)개 항목(\(Fmt.size(Double(moved))))을 휴지통으로 옮겼습니다."
-                + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.") + " 휴지통을 비워야 공간이 확보됩니다.", notify: true)
+            finish(L("\(r.moved)개 항목(\(Fmt.size(Double(moved))))을 휴지통으로 옮겼습니다.")
+                + (r.failed.isEmpty ? "" : L(" \(r.failed.count)개는 옮기지 못했습니다.")) + L(" 휴지통을 비워야 공간이 확보됩니다."), notify: true)
         }
     }
 
@@ -106,7 +106,7 @@ final class AutoClean: ObservableObject {
         UserDefaults.standard.set(lastResult, forKey: Self.resultKey)
         guard notify else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Corewise 예약 정리"
+        content.title = L("Corewise 예약 정리")
         content.body = text
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "clean.schedule", content: content, trigger: nil))
     }
@@ -118,25 +118,25 @@ struct ScheduleCard: View {
     @ObservedObject private var auto = AutoClean.shared
 
     var body: some View {
-        Card(title: "예약 정리") {
-            Toggle("정한 간격마다 자동으로 확인", isOn: Binding(get: { auto.schedule.enabled }, set: { auto.setEnabled($0) }))
+        Card(title: L("예약 정리")) {
+            Toggle(L("정한 간격마다 자동으로 확인"), isOn: Binding(get: { auto.schedule.enabled }, set: { auto.setEnabled($0) }))
             if auto.schedule.enabled {
-                Picker("간격", selection: $auto.schedule.days) {
-                    Text("매일").tag(1); Text("매주").tag(7); Text("30일마다").tag(30)
+                Picker(L("간격"), selection: $auto.schedule.days) {
+                    Text(L("매일")).tag(1); Text(L("매주")).tag(7); Text(L("30일마다")).tag(30)
                 }
-                Picker("찾으면", selection: $auto.schedule.action) {
-                    Text("알림만 보내기").tag(CleanSchedule.Action.notify)
-                    Text("휴지통으로 옮기기").tag(CleanSchedule.Action.trash)
+                Picker(L("찾으면"), selection: $auto.schedule.action) {
+                    Text(L("알림만 보내기")).tag(CleanSchedule.Action.notify)
+                    Text(L("휴지통으로 옮기기")).tag(CleanSchedule.Action.trash)
                 }
-                Picker("최소 크기", selection: $auto.schedule.minimumMB) {
+                Picker(L("최소 크기"), selection: $auto.schedule.minimumMB) {
                     Text("100MB").tag(100); Text("500MB").tag(500); Text("1GB").tag(1000); Text("5GB").tag(5000)
                 }
                 if let next = auto.schedule.next {
-                    Row(label: "다음 확인", value: next.formatted(date: .abbreviated, time: .shortened))
+                    Row(label: L("다음 확인"), value: next.formatted(date: .abbreviated, time: .shortened))
                 }
             }
             if let last = auto.lastResult { Text(last).font(.callout).foregroundStyle(.secondary) }
-            Text("Corewise가 켜져 있을 때만 동작합니다. 사용자 캐시, 로그, 개발 도구 캐시만 다루고, 실행 중인 앱의 캐시와 관리자 소유 항목은 건너뜁니다. 휴지통은 자동으로 비우지 않습니다.")
+            Text(L("Corewise가 켜져 있을 때만 동작합니다. 사용자 캐시, 로그, 개발 도구 캐시만 다루고, 실행 중인 앱의 캐시와 관리자 소유 항목은 건너뜁니다. 휴지통은 자동으로 비우지 않습니다."))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -146,20 +146,20 @@ struct ExclusionCard: View {
     @ObservedObject private var store = ExclusionStore.shared
 
     var body: some View {
-        Card(title: "제외 목록 (\(store.list.paths.count))") {
-            Text("여기에 넣은 항목은 불필요한 파일 정리, 예약 정리, 큰 파일, 중복 파일, 비슷한 사진에서 빼고 찾습니다. 앱 제거에는 적용되지 않습니다. 바꾼 뒤에는 다시 스캔해 주세요.")
+        Card(title: L("제외 목록 (\(store.list.paths.count))")) {
+            Text(L("여기에 넣은 항목은 불필요한 파일 정리, 예약 정리, 큰 파일, 중복 파일, 비슷한 사진에서 빼고 찾습니다. 앱 제거에는 적용되지 않습니다. 바꾼 뒤에는 다시 스캔해 주세요."))
                 .font(.caption).foregroundStyle(.secondary)
             ForEach(store.list.paths, id: \.self) { path in
                 HStack {
                     Text(path).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button { store.remove(path) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless).help("목록에서 빼기")
-                        .accessibilityLabel("\(path) 목록에서 빼기")
+                        .buttonStyle(.borderless).help(L("목록에서 빼기"))
+                        .accessibilityLabel(L("\(path) 목록에서 빼기"))
                 }
                 .font(.callout)
             }
-            Button("폴더나 파일 추가…") {
+            Button(L("폴더나 파일 추가…")) {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
                 panel.canChooseFiles = true

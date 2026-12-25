@@ -1,0 +1,6 @@
+"NSAppleEventsUsageDescription" = "Asks Finder to move apps and files owned by an administrator to the Trash, or to empty the Trash.";
+"NSDesktopFolderUsageDescription" = "Reads the Desktop folder for storage analysis and to find duplicate files and similar photos.";
+"NSDocumentsFolderUsageDescription" = "Reads the Documents folder for storage analysis and to find duplicate files and similar photos.";
+"NSDownloadsFolderUsageDescription" = "Reads the Downloads folder to find old installers, duplicate files and large files.";
+"NSRemovableVolumesUsageDescription" = "Checks sizes and duplicate files in external disk folders that you choose.";
+"NSLocalNetworkUsageDescription" = "When the internet monitor is on, checks that your router responds to find where the connection failed.";

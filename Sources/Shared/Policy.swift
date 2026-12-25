@@ -125,6 +125,7 @@ enum Policy {
         // GPU는 CPU보다 5°C 여유를 두고 같은 커브 적용
         let g = gpu.map { curve.value($0 - 5 - off) } ?? 0
         let d = max(curve.value(cpu - off), g, floor)
-        return (d, curve.name + (floor > 0 ? "+부하" : "") + (boosted ? "(부스트)" : ""))
+        let name = floor > 0 ? "\(curve.name)+부하" : curve.name
+        return (d, boosted ? "\(name)(부스트)" : name)
     }
 }

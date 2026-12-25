@@ -58,7 +58,7 @@ final class DisplayManager: ObservableObject {
             let screen = NSScreen.screens.first {
                 ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
             }
-            let name = screen?.localizedName ?? (builtin ? "내장 디스플레이" : "외부 모니터")
+            let name = screen?.localizedName ?? (builtin ? L("내장 디스플레이") : L("외부 모니터"))
             let old = displays.first { $0.id == id }
             list.append(DisplayEntry(id: id, name: name, builtin: builtin, externalIndex: builtin ? -1 : ext,
                                      ddc: old?.ddc ?? false, brightness: old?.brightness ?? 1, maxValue: old?.maxValue ?? 100))

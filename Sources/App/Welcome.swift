@@ -46,7 +46,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     func show() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(model: AppModel.shared)))
-            w.title = "Corewise 시작하기"
+            w.title = L("Corewise 시작하기")
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.delegate = self
@@ -85,30 +85,30 @@ struct WelcomeView: View {
             HStack(spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Corewise를 시작합니다").font(.title2.weight(.semibold))
-                    Text("쓸 기능을 고르세요. 나중에 대시보드에서 언제든 바꿀 수 있습니다.").foregroundStyle(.secondary)
+                    Text(L("Corewise를 시작합니다")).font(.title2.weight(.semibold))
+                    Text(L("쓸 기능을 고르세요. 나중에 대시보드에서 언제든 바꿀 수 있습니다.")).foregroundStyle(.secondary)
                 }
             }
             if hasFans {
-                option($smartFan, "스마트 팬", "한가할 때는 조용히, 부하가 오르면 미리 식힙니다. 끄면 macOS가 팬을 제어합니다.")
+                option($smartFan, L("스마트 팬"), L("한가할 때는 조용히, 부하가 오르면 미리 식힙니다. 끄면 macOS가 팬을 제어합니다."))
             }
             if hasBattery {
-                option($chargeLimit, "충전 한도 80%", "배터리 수명을 위해 80%에서 충전을 멈춥니다. 배터리가 40°C를 넘으면 충전을 잠시 멈춥니다.")
+                option($chargeLimit, L("충전 한도 80%"), L("배터리 수명을 위해 80%에서 충전을 멈춥니다. 배터리가 40°C를 넘으면 충전을 잠시 멈춥니다."))
             }
-            option($loginItem, "로그인할 때 자동 실행", "Mac을 켜면 메뉴바에 바로 나타납니다.")
-            option($displaySync, "외부 모니터 밝기 맞추기", "외부 모니터 밝기를 내장 디스플레이에 맞춥니다.")
-            option($checkUpdates, "새 버전 알림", "하루에 한 번 GitHub에서 새 버전이 있는지 확인합니다. 자동으로 설치하지는 않습니다.")
+            option($loginItem, L("로그인할 때 자동 실행"), L("Mac을 켜면 메뉴바에 바로 나타납니다."))
+            option($displaySync, L("외부 모니터 밝기 맞추기"), L("외부 모니터 밝기를 내장 디스플레이에 맞춥니다."))
+            option($checkUpdates, L("새 버전 알림"), L("하루에 한 번 GitHub에서 새 버전이 있는지 확인합니다. 자동으로 설치하지는 않습니다."))
             if !canControl {
-                Text("이 Mac(Apple Silicon)에서는 팬·충전 제어가 아직 실험 단계라 꺼져 있습니다.").font(.caption).foregroundStyle(.secondary)
+                Text(L("이 Mac(Apple Silicon)에서는 팬·충전 제어가 아직 실험 단계라 꺼져 있습니다.")).font(.caption).foregroundStyle(.secondary)
             }
             Divider()
             HStack {
                 if needsInstall {
-                    Text("팬·충전 제어를 설치하려면 관리자 암호가 필요합니다.").font(.caption).foregroundStyle(.secondary)
+                    Text(L("팬·충전 제어를 설치하려면 관리자 암호가 필요합니다.")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("모두 건너뛰기") { FirstRun.finish(); WelcomeWindow.shared.close() }
-                Button(needsInstall ? "설치하고 시작" : "시작") { apply() }
+                Button(L("모두 건너뛰기")) { FirstRun.finish(); WelcomeWindow.shared.close() }
+                Button(needsInstall ? L("설치하고 시작") : L("시작")) { apply() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
@@ -204,9 +204,9 @@ final class UpdateNotice: ObservableObject {
             d.set(Date(), forKey: Key.last)
             d.set(release?.version, forKey: Key.version)
             d.set(release?.page, forKey: Key.page)
-            status = release == nil ? "최신 버전을 쓰고 있습니다." : nil
+            status = release == nil ? L("최신 버전을 쓰고 있습니다.") : nil
         } catch {
-            status = "새 버전을 확인하지 못했습니다. 인터넷 연결을 확인해 주세요."
+            status = L("새 버전을 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.")
         }
     }
 }
@@ -217,9 +217,9 @@ struct UpdateRow: View {
     var body: some View {
         if update.enabled, let r = update.release {
             HStack(spacing: 6) {
-                Label("Corewise \(r.version) 버전이 나왔습니다.", systemImage: "arrow.down.circle.fill").font(.caption)
+                Label(L("Corewise \(r.version) 버전이 나왔습니다."), systemImage: "arrow.down.circle.fill").font(.caption)
                 Spacer()
-                Button("받기") { NSWorkspace.shared.open(r.page) }.controlSize(.small)
+                Button(L("받기")) { NSWorkspace.shared.open(r.page) }.controlSize(.small)
             }
         }
     }
@@ -228,20 +228,20 @@ struct UpdateRow: View {
 struct UpdateCard: View {
     @ObservedObject private var update = UpdateNotice.shared
     var body: some View {
-        Card(title: "새 버전") {
-            Row(label: "지금 버전", value: UpdateNotice.current)
-            Toggle("하루에 한 번 새 버전 확인", isOn: $update.enabled)
+        Card(title: L("새 버전")) {
+            Row(label: L("지금 버전"), value: UpdateNotice.current)
+            Toggle(L("하루에 한 번 새 버전 확인"), isOn: $update.enabled)
             HStack {
-                Button("지금 확인") { Task { await update.check() } }.disabled(update.checking)
+                Button(L("지금 확인")) { Task { await update.check() } }.disabled(update.checking)
                 if update.checking { ProgressView().controlSize(.small) }
                 if let r = update.release {
-                    Text("\(r.version) 버전이 나왔습니다.")
-                    Button("받기") { NSWorkspace.shared.open(r.page) }
+                    Text(L("\(r.version) 버전이 나왔습니다."))
+                    Button(L("받기")) { NSWorkspace.shared.open(r.page) }
                 } else if let s = update.status {
                     Text(s).foregroundStyle(.secondary)
                 }
             }
-            Text("GitHub의 Corewise 배포 목록만 읽으며, 자동으로 내려받거나 설치하지 않습니다.").font(.caption).foregroundStyle(.secondary)
+            Text(L("GitHub의 Corewise 배포 목록만 읽으며, 자동으로 내려받거나 설치하지 않습니다.")).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -250,14 +250,14 @@ struct UninstallCard: View {
     @ObservedObject var model: AppModel
     @State private var confirm = false
     var body: some View {
-        Card(title: "Corewise 제거") {
-            Text("앱을 휴지통에 버리면 팬·충전 제어 데몬이 남습니다. 아래 버튼을 누르면 앱과 데몬을 함께 제거하고 팬·충전·터보를 macOS 기본값으로 되돌립니다.")
+        Card(title: L("Corewise 제거")) {
+            Text(L("앱을 휴지통에 버리면 팬·충전 제어 데몬이 남습니다. 아래 버튼을 누르면 앱과 데몬을 함께 제거하고 팬·충전·터보를 macOS 기본값으로 되돌립니다."))
                 .font(.caption).foregroundStyle(.secondary)
-            Button("Corewise 제거…", role: .destructive) { confirm = true }
-                .confirmationDialog("Corewise를 제거할까요?", isPresented: $confirm) {
-                    Button("제거", role: .destructive) { model.uninstallCorewise() }
-                } message: { Text("관리자 암호가 필요합니다. 설정 파일은 남겨 두므로 다시 설치하면 그대로 이어서 쓸 수 있습니다.") }
-            if let e = model.uninstallError { Text("제거하지 못했습니다: \(e)").font(.caption).foregroundStyle(.red) }
+            Button(L("Corewise 제거…"), role: .destructive) { confirm = true }
+                .confirmationDialog(L("Corewise를 제거할까요?"), isPresented: $confirm) {
+                    Button(L("제거"), role: .destructive) { model.uninstallCorewise() }
+                } message: { Text(L("관리자 암호가 필요합니다. 설정 파일은 남겨 두므로 다시 설치하면 그대로 이어서 쓸 수 있습니다.")) }
+            if let e = model.uninstallError { Text(L("제거하지 못했습니다: \(e)")).font(.caption).foregroundStyle(.red) }
         }
     }
 }

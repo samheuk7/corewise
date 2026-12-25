@@ -59,7 +59,7 @@ final class InternetMonitor: ObservableObject {
         guard task == nil else { return }
         // App Nap으로 점검이 늦어지지 않게 한다. Mac의 잠자기는 막지 않는다.
         activity = ProcessInfo.processInfo.beginActivity(
-            options: .userInitiatedAllowingIdleSystemSleep, reason: "인터넷 연결 감시")
+            options: .userInitiatedAllowingIdleSystemSleep, reason: L("인터넷 연결 감시"))
         task = Task { [weak self] in
             while Task.isCancelled == false {
                 guard let monitor = self else { return }
@@ -91,11 +91,11 @@ final class InternetMonitor: ObservableObject {
     // MARK: 화면에 쓰는 값
 
     var title: String {
-        if let current { return current.cause.alertTitle }
+        if let current { return T(current.cause.alertTitle) }
         switch diagnosis {
-        case .none: return "점검 중"
-        case .some(.normal): return "인터넷 정상"
-        case .some: return "연결 확인 중"
+        case .none: return L("점검 중")
+        case .some(.normal): return L("인터넷 정상")
+        case .some: return L("연결 확인 중")
         }
     }
 
@@ -180,13 +180,13 @@ final class InternetNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     func started(_ incident: Incident) {
         guard shouldNotify(incident) else { return }
-        send(title: incident.cause.alertTitle, body: incident.cause.advice)
+        send(title: T(incident.cause.alertTitle), body: T(incident.cause.advice))
     }
 
     func recovered(_ incident: Incident) {
         guard shouldNotify(incident) else { return }
-        let duration = ReportBuilder.durationText(incident.duration)
-        send(title: incident.cause.recoveryTitle, body: "끊긴 시간 \(duration) · 원인: \(incident.cause.label)")
+        let duration = T(ReportBuilder.durationText(incident.duration))
+        send(title: T(incident.cause.recoveryTitle), body: L("끊긴 시간 \(duration) · 원인: \(T(incident.cause.label))"))
     }
 
     /// 와이파이를 직접 끄거나 외출한 경우가 많아, 연결이 전혀 없을 때는 알리지 않는다.

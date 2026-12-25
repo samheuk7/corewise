@@ -13,7 +13,7 @@ private func chooseFolder(_ start: String) -> String? {
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.directoryURL = URL(fileURLWithPath: start)
-    panel.prompt = "선택"
+    panel.prompt = L("선택")
     return panel.runModal() == .OK ? panel.url?.path : nil
 }
 
@@ -29,18 +29,18 @@ private func reveal(_ path: String) { NSWorkspace.shared.activateFileViewerSelec
 
 private func skippedText(_ skipped: FileWalk.Skipped) -> String? {
     var parts: [String] = []
-    if skipped.unreadable > 0 { parts.append("읽을 수 없는 항목 \(skipped.unreadable)개") }
-    if skipped.cloudOnly > 0 { parts.append("이 Mac에 내려받지 않은 항목 \(skipped.cloudOnly)개") }
-    return parts.isEmpty ? nil : parts.joined(separator: ", ") + "는 뺐습니다."
+    if skipped.unreadable > 0 { parts.append(L("읽을 수 없는 항목 \(skipped.unreadable)개")) }
+    if skipped.cloudOnly > 0 { parts.append(L("이 Mac에 내려받지 않은 항목 \(skipped.cloudOnly)개")) }
+    return parts.isEmpty ? nil : L("\(parts.joined(separator: ", "))는 뺐습니다.")
 }
 
-private let cloudWarning = "iCloud Drive 같은 동기화 폴더에서 옮기면 다른 기기에서도 사라집니다."
+private let cloudWarning = L("iCloud Drive 같은 동기화 폴더에서 옮기면 다른 기기에서도 사라집니다.")
 
 private struct RevealButton: View {
     var path: String
     var body: some View {
         Button { reveal(path) } label: { Image(systemName: "magnifyingglass") }
-            .buttonStyle(.borderless).help(path).accessibilityLabel("Finder에서 보기")
+            .buttonStyle(.borderless).help(path).accessibilityLabel(L("Finder에서 보기"))
     }
 }
 
@@ -52,7 +52,7 @@ private struct ResultLabel: View {
             Label(text, systemImage: failures.isEmpty ? "checkmark.circle" : "exclamationmark.triangle")
                 .foregroundStyle(failures.isEmpty ? .green : .orange).font(.callout)
         }
-        if !failures.isEmpty { TrashFailureCard(failures: failures, hint: "그런 다음 다시 시도하세요.") }
+        if !failures.isEmpty { TrashFailureCard(failures: failures, hint: L("그런 다음 다시 시도하세요.")) }
     }
 }
 
@@ -70,14 +70,14 @@ private struct FolderBar: View {
         HStack {
             Image(systemName: "folder")
             Text(folder).lineLimit(1).truncationMode(.middle)
-            Button("폴더 선택…") { if let new = chooseFolder(folder) { choose(new) } }.disabled(scanning || working)
+            Button(L("폴더 선택…")) { if let new = chooseFolder(folder) { choose(new) } }.disabled(scanning || working)
             Spacer()
             if scanning {
                 ProgressView().controlSize(.small)
                 Text(status).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-                Button("중지", action: stop)
+                Button(L("중지"), action: stop)
             } else {
-                Button("찾기", action: scan).buttonStyle(.borderedProminent).disabled(working)
+                Button(L("찾기"), action: scan).buttonStyle(.borderedProminent).disabled(working)
             }
         }
     }
@@ -129,7 +129,7 @@ final class SpaceState: ObservableObject {
                 usage = found
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = "폴더를 읽지 못했습니다: \(error.localizedDescription)"
+                self.error = L("폴더를 읽지 못했습니다: \(error.localizedDescription)")
             }
             scanning = false
         }
@@ -152,10 +152,10 @@ final class SpaceState: ObservableObject {
         let r = await Cleaner.moveToTrash(same.map { URL(fileURLWithPath: $0.path) })
         visited = []   // 상위 폴더의 용량도 달라졌으므로 다시 세게 한다
         scan()         // result와 failures를 지우므로 결과 문구보다 먼저 부른다
-        result = "큰 파일 \(r.moved)개를 휴지통으로 옮겼습니다."
-            + (files.count > same.count ? " \(files.count - same.count)개는 스캔한 뒤 바뀌어 그대로 두었습니다." : "")
-            + (r.failed.isEmpty ? "" : " \(r.failed.count)개는 옮기지 못했습니다.")
-            + (r.moved > 0 ? " 휴지통을 비워야 공간이 확보됩니다." : "")
+        result = L("큰 파일 \(r.moved)개를 휴지통으로 옮겼습니다.")
+            + (files.count > same.count ? L(" \(files.count - same.count)개는 스캔한 뒤 바뀌어 그대로 두었습니다.") : "")
+            + (r.failed.isEmpty ? "" : L(" \(r.failed.count)개는 옮기지 못했습니다."))
+            + (r.moved > 0 ? L(" 휴지통을 비워야 공간이 확보됩니다.") : "")
         failures = r.failed
     }
 }
@@ -165,30 +165,30 @@ struct SpacePage: View {
     @State private var confirm = false
 
     var body: some View {
-        Card(title: "폴더별 용량") {
-            Text("폴더마다 디스크에서 차지하는 크기를 큰 순서로 보여 줍니다. 폴더 이름을 누르면 안쪽을 볼 수 있습니다. 스캔하는 동안 macOS가 폴더 접근 권한을 물을 수 있고, 허용하지 않은 폴더는 빼고 셉니다.")
+        Card(title: L("폴더별 용량")) {
+            Text(L("폴더마다 디스크에서 차지하는 크기를 큰 순서로 보여 줍니다. 폴더 이름을 누르면 안쪽을 볼 수 있습니다. 스캔하는 동안 macOS가 폴더 접근 권한을 물을 수 있고, 허용하지 않은 폴더는 빼고 셉니다."))
                 .font(.callout).foregroundStyle(.secondary)
-            FolderBar(folder: s.folder, scanning: s.scanning, status: "파일 \(s.count)개 확인", working: s.working,
+            FolderBar(folder: s.folder, scanning: s.scanning, status: L("파일 \(s.count)개 확인"), working: s.working,
                       choose: s.choose, scan: s.scan, stop: s.stop)
-            Button { s.back() } label: { Label("이전 폴더", systemImage: "chevron.left") }.disabled(!s.canGoBack)
+            Button { s.back() } label: { Label(L("이전 폴더"), systemImage: "chevron.left") }.disabled(!s.canGoBack)
             if let error = s.error { Text(error).foregroundStyle(.orange).font(.callout) }
             ResultLabel(text: s.result, failures: s.failures)
             if let usage = s.usage {
-                Row(label: "합계", value: Fmt.size(Double(usage.total)))
+                Row(label: L("합계"), value: Fmt.size(Double(usage.total)))
                 ForEach(usage.entries.prefix(100)) { entry in EntryRow(entry: entry, total: usage.total) { s.open(entry.path) } }
                 if usage.entries.count > 100 {
-                    Text("큰 항목 100개만 표시합니다. (전체 \(usage.entries.count)개)").font(.caption).foregroundStyle(.secondary)
+                    Text(L("큰 항목 100개만 표시합니다. (전체 \(usage.entries.count)개)")).font(.caption).foregroundStyle(.secondary)
                 }
                 if let text = skippedText(usage.skipped) { Text(text).font(.caption).foregroundStyle(.secondary) }
             }
         }
         if let usage = s.usage, !usage.largeFiles.isEmpty {
-            Card(title: "100MB가 넘는 파일 (\(usage.largeFiles.count))") {
-                Text("앱과 시스템이 관리하는 위치의 파일은 선택할 수 없습니다. \(cloudWarning)").font(.caption).foregroundStyle(.secondary)
+            Card(title: L("100MB가 넘는 파일 (\(usage.largeFiles.count))")) {
+                Text(L("앱과 시스템이 관리하는 위치의 파일은 선택할 수 없습니다. \(cloudWarning)")).font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
-                    Text("선택 \(Fmt.size(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.allocated })))").monospacedDigit()
-                    Button("선택 항목 휴지통으로…") { confirm = true }.disabled(s.selectedFiles.isEmpty || s.working)
+                    Text(L("선택 \(Fmt.size(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.allocated })))")).monospacedDigit()
+                    Button(L("선택 항목 휴지통으로…")) { confirm = true }.disabled(s.selectedFiles.isEmpty || s.working)
                 }
                 ForEach(usage.largeFiles) { file in
                     HStack {
@@ -206,9 +206,9 @@ struct SpacePage: View {
                 }
             }
             .sheet(isPresented: $confirm) {
-                ReviewSheet(title: "큰 파일 옮기기 확인", message: "직접 만든 파일일 수 있으니 하나씩 확인하세요. \(cloudWarning)",
+                ReviewSheet(title: L("큰 파일 옮기기 확인"), message: L("직접 만든 파일일 수 있으니 하나씩 확인하세요. \(cloudWarning)"),
                             rows: s.selectedFiles.map { ReviewRow(name: $0.name, detail: Fmt.size(Double($0.stamp.allocated)), path: $0.path) },
-                            action: "휴지통으로 이동") { Task { await s.removeSelected() } }
+                            action: L("휴지통으로 이동")) { Task { await s.removeSelected() } }
             }
         }
     }
@@ -272,7 +272,7 @@ final class DuplicatesState: ObservableObject {
 
     func choose(_ path: String) {
         guard CleanupScope.canScan(path, home: homePath) else {
-            error = "시스템과 앱이 관리하는 폴더에서는 찾을 수 없습니다. 다른 폴더를 골라 주세요."
+            error = L("시스템과 앱이 관리하는 폴더에서는 찾을 수 없습니다. 다른 폴더를 골라 주세요.")
             return
         }
         folder = path
@@ -281,7 +281,7 @@ final class DuplicatesState: ObservableObject {
 
     func scan() {
         task?.cancel()
-        scanning = true; groups = nil; selected = []; status = "목록을 만드는 중"; error = nil; result = nil; failures = []
+        scanning = true; groups = nil; selected = []; status = L("목록을 만드는 중"); error = nil; result = nil; failures = []
         let path = folder, minimum = Int64(minimumKB) * 1000, skip = skipRule()
         task = Task {
             do {
@@ -295,7 +295,7 @@ final class DuplicatesState: ObservableObject {
                 skipped = report.skipped
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = "찾지 못했습니다: \(error.localizedDescription)"
+                self.error = L("찾지 못했습니다: \(error.localizedDescription)")
             }
             scanning = false
         }
@@ -305,8 +305,8 @@ final class DuplicatesState: ObservableObject {
 
     private func show(_ progress: Duplicates.Progress) {
         switch progress {
-        case .listing(let n): status = "파일 \(n)개 확인"
-        case .comparing(let n, let total): status = "내용 비교 \(n)/\(total)"
+        case .listing(let n): status = L("파일 \(n)개 확인")
+        case .comparing(let n, let total): status = L("내용 비교 \(n)/\(total)")
         }
     }
 
@@ -340,10 +340,10 @@ final class DuplicatesState: ObservableObject {
             return group.files.count > 1 ? group : nil
         }
         selected = []
-        result = "중복 파일 \(moved.count)개를 휴지통으로 옮겼습니다."
-            + (kept > 0 ? " \(kept)개는 스캔한 뒤 바뀌어 그대로 두었습니다. 다시 찾아 주세요." : "")
-            + (failed.isEmpty ? "" : " \(failed.count)개는 옮기지 못했습니다.")
-            + (moved.isEmpty ? "" : " 휴지통을 비워야 공간이 확보됩니다.")
+        result = L("중복 파일 \(moved.count)개를 휴지통으로 옮겼습니다.")
+            + (kept > 0 ? L(" \(kept)개는 스캔한 뒤 바뀌어 그대로 두었습니다. 다시 찾아 주세요.") : "")
+            + (failed.isEmpty ? "" : L(" \(failed.count)개는 옮기지 못했습니다."))
+            + (moved.isEmpty ? "" : L(" 휴지통을 비워야 공간이 확보됩니다."))
         failures = failed
     }
 }
@@ -353,47 +353,47 @@ struct DuplicatesPage: View {
     @State private var confirm = false
 
     var body: some View {
-        Card(title: "중복 파일") {
-            Text("이름이 달라도 내용이 완전히 같은 파일을 찾습니다. 묶음마다 적어도 하나는 남깁니다. 숨김 파일과 앱·사진 보관함 안의 파일은 찾지 않습니다.")
+        Card(title: L("중복 파일")) {
+            Text(L("이름이 달라도 내용이 완전히 같은 파일을 찾습니다. 묶음마다 적어도 하나는 남깁니다. 숨김 파일과 앱·사진 보관함 안의 파일은 찾지 않습니다."))
                 .font(.callout).foregroundStyle(.secondary)
             FolderBar(folder: s.folder, scanning: s.scanning, status: s.status, working: s.working,
                       choose: s.choose, scan: s.scan, stop: s.stop)
-            Picker("찾을 파일 크기", selection: $s.minimumKB) {
-                Text("모두").tag(0); Text("1MB 이상").tag(1000); Text("10MB 이상").tag(10_000); Text("100MB 이상").tag(100_000)
+            Picker(L("찾을 파일 크기"), selection: $s.minimumKB) {
+                Text(L("모두")).tag(0); Text(L("1MB 이상")).tag(1000); Text(L("10MB 이상")).tag(10_000); Text(L("100MB 이상")).tag(100_000)
             }
             .frame(maxWidth: 260).disabled(s.scanning)
             if let error = s.error { Text(error).foregroundStyle(.orange).font(.callout) }
             ResultLabel(text: s.result, failures: s.failures)
             if let groups = s.groups {
                 if groups.isEmpty {
-                    Text("중복 파일이 없습니다.").foregroundStyle(.secondary)
+                    Text(L("중복 파일이 없습니다.")).foregroundStyle(.secondary)
                 } else {
-                    Row(label: "\(groups.count)묶음 · 하나씩만 남기면", value: "최대 " + Fmt.size(Double(groups.reduce(0) { $0 + $1.extraSize })))
+                    Row(label: L("\(groups.count)묶음 · 하나씩만 남기면"), value: L("최대 ") + Fmt.size(Double(groups.reduce(0) { $0 + $1.extraSize })))
                     HStack {
-                        Button("가장 오래된 파일만 남기고 선택") { s.selectAllButOldest() }
-                        Button("선택 해제") { s.selected = [] }.disabled(s.selected.isEmpty)
+                        Button(L("가장 오래된 파일만 남기고 선택")) { s.selectAllButOldest() }
+                        Button(L("선택 해제")) { s.selected = [] }.disabled(s.selected.isEmpty)
                         Spacer()
-                        Text("선택 \(Fmt.size(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.size })))").monospacedDigit()
-                        Button("선택 항목 휴지통으로…") { confirm = true }.disabled(s.selectedFiles.isEmpty)
+                        Text(L("선택 \(Fmt.size(Double(s.selectedFiles.reduce(0) { $0 + $1.stamp.size })))")).monospacedDigit()
+                        Button(L("선택 항목 휴지통으로…")) { confirm = true }.disabled(s.selectedFiles.isEmpty)
                     }
                     .disabled(s.working)
-                    Text("Finder에서 복제한 파일은 저장 공간을 함께 쓰고 있어, 실제로 늘어나는 공간은 표시보다 적을 수 있습니다. \(cloudWarning)")
+                    Text(L("Finder에서 복제한 파일은 저장 공간을 함께 쓰고 있어, 실제로 늘어나는 공간은 표시보다 적을 수 있습니다. \(cloudWarning)"))
                         .font(.caption).foregroundStyle(.secondary)
                     if groups.count > DuplicatesState.maxShown {
-                        Text("용량이 큰 \(DuplicatesState.maxShown)묶음만 표시합니다.").font(.caption).foregroundStyle(.secondary)
+                        Text(L("용량이 큰 \(DuplicatesState.maxShown)묶음만 표시합니다.")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if let text = skippedText(s.skipped) { Text(text).font(.caption).foregroundStyle(.secondary) }
             }
         }
         .sheet(isPresented: $confirm) {
-            ReviewSheet(title: "중복 파일 옮기기 확인", message: "내용이 같은 파일이 묶음마다 하나 이상 남습니다. 옮기기 직전에 내용을 다시 확인합니다. \(cloudWarning)",
+            ReviewSheet(title: L("중복 파일 옮기기 확인"), message: L("내용이 같은 파일이 묶음마다 하나 이상 남습니다. 옮기기 직전에 내용을 다시 확인합니다. \(cloudWarning)"),
                         rows: s.selectedFiles.map { ReviewRow(name: $0.name, detail: Fmt.size(Double($0.stamp.size)), path: $0.path) },
-                        action: "휴지통으로 이동") { Task { await s.removeSelected() } }
+                        action: L("휴지통으로 이동")) { Task { await s.removeSelected() } }
         }
         LazyVStack(spacing: 14) {
             ForEach(s.shown) { group in
-                Card(title: "\(Fmt.size(Double(group.size))) × \(group.files.count)개") {
+                Card(title: L("\(Fmt.size(Double(group.size))) × \(group.files.count)개")) {
                     ForEach(group.files) { file in
                         HStack {
                             SelectionToggle(id: file.path, selected: $s.selected).disabled(!s.canSelect(file, in: group) || s.working)
@@ -434,7 +434,7 @@ final class PhotosState: ObservableObject {
 
     func choose(_ path: String) {
         guard CleanupScope.canScan(path, home: homePath) else {
-            error = "시스템과 앱이 관리하는 폴더에서는 찾을 수 없습니다. 다른 폴더를 골라 주세요."
+            error = L("시스템과 앱이 관리하는 폴더에서는 찾을 수 없습니다. 다른 폴더를 골라 주세요.")
             return
         }
         folder = path
@@ -443,23 +443,23 @@ final class PhotosState: ObservableObject {
 
     func scan() {
         task?.cancel()
-        scanning = true; groups = nil; note = nil; selected = []; status = "목록을 만드는 중"; error = nil; result = nil; failures = []
+        scanning = true; groups = nil; note = nil; selected = []; status = L("목록을 만드는 중"); error = nil; result = nil; failures = []
         let path = folder, skip = skipRule()
         task = Task {
             do {
                 let report = try await runInBackground {
                     try PhotoScanner.scan(path, skip: skip) { n, total in
-                        Task { @MainActor in PhotosState.shared.status = "사진 비교 \(n)/\(total)" }
+                        Task { @MainActor in PhotosState.shared.status = L("사진 비교 \(n)/\(total)") }
                     }
                 }
                 guard !Task.isCancelled else { return }
                 groups = report.groups
-                note = ["사진 \(report.photoCount)장을 확인했습니다.",
-                        report.reachedLimit ? "한 번에 \(PhotoScanner.maxPhotos)장까지만 비교합니다. 더 작은 폴더를 골라 나누어 찾아 주세요." : nil,
+                note = [L("사진 \(report.photoCount)장을 확인했습니다."),
+                        report.reachedLimit ? L("한 번에 \(PhotoScanner.maxPhotos)장까지만 비교합니다. 더 작은 폴더를 골라 나누어 찾아 주세요.") : nil,
                         skippedText(report.skipped)].compactMap { $0 }.joined(separator: " ")
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = "찾지 못했습니다: \(error.localizedDescription)"
+                self.error = L("찾지 못했습니다: \(error.localizedDescription)")
             }
             scanning = false
         }
@@ -490,9 +490,9 @@ final class PhotosState: ObservableObject {
             return group.photos.count > 1 ? group : nil
         }
         selected = []
-        result = "사진 \(moved.count)장을 휴지통으로 옮겼습니다."
-            + (photos.count > same.count ? " \(photos.count - same.count)장은 그 사이 바뀌어 그대로 두었습니다." : "")
-            + (r.failed.isEmpty ? "" : " \(r.failed.count)장은 옮기지 못했습니다.")
+        result = L("사진 \(moved.count)장을 휴지통으로 옮겼습니다.")
+            + (photos.count > same.count ? L(" \(photos.count - same.count)장은 그 사이 바뀌어 그대로 두었습니다.") : "")
+            + (r.failed.isEmpty ? "" : L(" \(r.failed.count)장은 옮기지 못했습니다."))
         failures = r.failed
     }
 }
@@ -502,8 +502,8 @@ struct PhotosPage: View {
     @State private var confirm = false
 
     var body: some View {
-        Card(title: "비슷한 사진") {
-            Text("크기나 화질만 다르거나 연달아 찍은 사진처럼 비슷해 보이는 사진을 묶어 줍니다. 추정이므로 직접 비교한 뒤 고르세요. 사진 앱의 보관함 안은 찾지 않습니다.")
+        Card(title: L("비슷한 사진")) {
+            Text(L("크기나 화질만 다르거나 연달아 찍은 사진처럼 비슷해 보이는 사진을 묶어 줍니다. 추정이므로 직접 비교한 뒤 고르세요. 사진 앱의 보관함 안은 찾지 않습니다."))
                 .font(.callout).foregroundStyle(.secondary)
             FolderBar(folder: s.folder, scanning: s.scanning, status: s.status, working: s.working,
                       choose: s.choose, scan: s.scan, stop: s.stop)
@@ -512,26 +512,26 @@ struct PhotosPage: View {
             if let note = s.note { Text(note).font(.caption).foregroundStyle(.secondary) }
             if let groups = s.groups {
                 if groups.isEmpty {
-                    Text("비슷한 사진이 없습니다.").foregroundStyle(.secondary)
+                    Text(L("비슷한 사진이 없습니다.")).foregroundStyle(.secondary)
                 } else {
                     HStack {
-                        Text("\(groups.count)묶음 · 해상도가 높은 사진이 앞에 있습니다.").foregroundStyle(.secondary)
+                        Text(L("\(groups.count)묶음 · 해상도가 높은 사진이 앞에 있습니다.")).foregroundStyle(.secondary)
                         Spacer()
-                        Text("선택 \(s.selectedPhotos.count)장").monospacedDigit()
-                        Button("선택 항목 휴지통으로…") { confirm = true }.disabled(s.selectedPhotos.isEmpty || s.working)
+                        Text(L("선택 \(s.selectedPhotos.count)장")).monospacedDigit()
+                        Button(L("선택 항목 휴지통으로…")) { confirm = true }.disabled(s.selectedPhotos.isEmpty || s.working)
                     }
                     Text(cloudWarning).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .sheet(isPresented: $confirm) {
-            ReviewSheet(title: "사진 옮기기 확인", message: "비슷하지만 같은 사진은 아닐 수 있습니다. \(cloudWarning)",
+            ReviewSheet(title: L("사진 옮기기 확인"), message: L("비슷하지만 같은 사진은 아닐 수 있습니다. \(cloudWarning)"),
                         rows: s.selectedPhotos.map { ReviewRow(name: $0.name, detail: "\($0.width)×\($0.height) · \(Fmt.size(Double($0.stamp.size)))", path: $0.path) },
-                        action: "휴지통으로 이동") { Task { await s.removeSelected() } }
+                        action: L("휴지통으로 이동")) { Task { await s.removeSelected() } }
         }
         LazyVStack(spacing: 14) {
             ForEach(s.groups ?? []) { group in
-                Card(title: "비슷한 사진 \(group.photos.count)장") {
+                Card(title: L("비슷한 사진 \(group.photos.count)장")) {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(group.photos) { photo in

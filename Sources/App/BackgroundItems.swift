@@ -16,9 +16,10 @@ struct BackgroundItem: Identifiable, Hashable {
     var selected: Bool
     var needsAdmin: Bool { kind != .userAgent }
     var status: String {
-        if orphan { return "삭제된 앱의 잔여 항목" }
-        if !sharedBy.isEmpty { return "공용 — " + sharedBy.prefix(3).joined(separator: ", ") + (sharedBy.count > 3 ? " 외 \(sharedBy.count - 3)개" : "") + " 사용 중" }
-        return owner.map { "\($0) 사용 중" } ?? "알 수 없는 앱"
+        if orphan { return L("삭제된 앱의 잔여 항목") }
+        if !sharedBy.isEmpty { return sharedBy.count > 3
+            ? L("공용 — \(sharedBy.prefix(3).joined(separator: ", ")) 외 \(sharedBy.count - 3)개 사용 중") : L("공용 — \(sharedBy.joined(separator: ", ")) 사용 중") }
+        return owner.map { L("\($0) 사용 중") } ?? L("알 수 없는 앱")
     }
 }
 
@@ -146,11 +147,11 @@ extension Cleaner {
             cmds.append("mv -f \(q(b.url.path)) \(q(dest)) && chown \(uid) \(q(dest))")
         }
         let script = cmds.joined(separator: "; ") + "; true"
-        let apple = "do shell script \"\(script.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges with prompt \"Corewise가 백그라운드 잔여 항목을 제거하려고 합니다.\""
+        let apple = "do shell script \"\(script.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges with prompt \"\(DaemonInstaller.appleScriptEscape(L("Corewise가 백그라운드 잔여 항목을 제거하려고 합니다.")))\""
         let err: String? = await MainActor.run {
             var e: NSDictionary?
             NSAppleScript(source: apple)?.executeAndReturnError(&e)
-            return e.map { ($0[NSAppleScript.errorMessage] as? String) ?? "취소됨" }
+            return e.map { ($0[NSAppleScript.errorMessage] as? String) ?? L("취소됨") }
         }
         for b in admin { if FileManager.default.fileExists(atPath: b.url.path) { failed += 1 } else { moved += 1 } }
         return (moved, failed, err)

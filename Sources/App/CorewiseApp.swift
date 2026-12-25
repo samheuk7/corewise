@@ -89,7 +89,7 @@ struct CorewiseApp: App {
     var items: [BarItem] {
         var out: [BarItem] = []
         // 인터넷 감시가 켜져 있고 끊겼을 때만 맨 앞에 표시
-        if internet.current?.cause.affectsInternet == true { out.append(BarItem(symbol: "wifi.exclamationmark", value: "끊김", widest: "끊김")) }
+        if internet.current?.cause.affectsInternet == true { out.append(BarItem(symbol: "wifi.exclamationmark", value: L("끊김"), widest: L("끊김"))) }
         if barCPU { out.append(BarItem(symbol: "cpu", value: Fmt.pct(model.cpu.total), text: "CPU")) }
         if barMem { out.append(BarItem(symbol: "memorychip", value: Fmt.pct(model.memory.usedRatio), text: "RAM")) }
         if barGPU { out.append(BarItem(symbol: GPUIcon.name, value: Fmt.pct(model.gpus.map(\.utilization).max() ?? 0), text: "GPU")) }
@@ -113,13 +113,13 @@ struct CorewiseApp: App {
         func name(_ i: BarItem) -> String {
             if let t = i.text { return t }
             switch i.symbol {
-            case "wifi.exclamationmark": return "인터넷"
-            case "thermometer.medium": return "CPU 온도"
-            case "fan": return "팬"
-            case "internaldrive": return "디스크 사용"
-            case "arrow.down": return "받기"
-            case "arrow.up": return "보내기"
-            default: return i.symbol.hasPrefix("battery") ? "배터리" : ""
+            case "wifi.exclamationmark": return L("인터넷")
+            case "thermometer.medium": return L("CPU 온도")
+            case "fan": return L("팬")
+            case "internaldrive": return L("디스크 사용")
+            case "arrow.down": return L("받기")
+            case "arrow.up": return L("보내기")
+            default: return i.symbol.hasPrefix("battery") ? L("배터리") : ""
             }
         }
         let parts = items.map { i in [name(i), i.value].filter { !$0.isEmpty }.joined(separator: " ") }.filter { !$0.isEmpty }

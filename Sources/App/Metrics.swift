@@ -6,7 +6,7 @@ import IOKit
 enum GraphRange: String, CaseIterable, Identifiable {
     case recent, hour
     var id: String { rawValue }
-    var title: String { self == .recent ? "최근 2분" : "최근 1시간" }
+    var title: String { self == .recent ? L("최근 2분") : L("최근 1시간") }
 }
 
 /// 최근 값 기록: 2초마다 2분, 10초 평균으로 1시간
@@ -261,5 +261,5 @@ enum Fmt {
         }
     }
     static func pct(_ r: Double) -> String { "\(Int((r * 100).rounded()))%" }
-    static func minutes(_ m: Int) -> String { m >= 60 ? "\(m / 60)시간 \(m % 60)분" : "\(m)분" }
+    static func minutes(_ m: Int) -> String { m >= 60 ? L("\(m / 60)시간 \(m % 60)분") : L("\(m)분") }
 }
