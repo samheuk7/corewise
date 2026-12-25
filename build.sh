@@ -41,7 +41,7 @@ source scripts/signing.sh
 SIGN_IDENTITY="${SIGN_IDENTITY:-$(signing_identity)}"
 codesign --force --sign "$SIGN_IDENTITY" $OUT/corewised >/dev/null 2>&1 || true
 cp $OUT/corewised $APP/Contents/Resources/corewised
-cp Resources/local.corewise.daemon.plist Resources/install-daemon.sh $APP/Contents/Resources/
+cp Resources/local.corewise.app.daemon.plist Resources/install-daemon.sh $APP/Contents/Resources/
 codesign --force --sign "$SIGN_IDENTITY" $APP >/dev/null 2>&1 || true
 echo "서명: $(signed_summary $APP)"
 echo "빌드 완료 (Universal: arm64 + x86_64): $APP, $OUT/corewised"

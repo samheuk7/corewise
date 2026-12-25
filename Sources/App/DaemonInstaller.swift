@@ -18,7 +18,7 @@ enum DaemonInstaller {
     }
 
     static let installedPath = "/Library/PrivilegedHelperTools/corewised"
-    static let installedPlist = URL(fileURLWithPath: "/Library/LaunchDaemons/local.corewise.daemon.plist")
+    static let installedPlist = URL(fileURLWithPath: "/Library/LaunchDaemons/local.corewise.app.daemon.plist")
 
     private static func bundled(_ name: String) -> String? {
         guard let path = Bundle.main.resourceURL?.appendingPathComponent(name).path,
@@ -33,6 +33,8 @@ enum DaemonInstaller {
         if let bundledDaemon = bundled("corewised"), !sameProgram(bundledDaemon, installedPath) {
             return .outdated
         }
+        // Up to 1.3.1 the daemon was registered under another name; installing again moves it to the new one.
+        if !fm.fileExists(atPath: installedPlist.path) { return .outdated }
         return .installed
     }
 
@@ -62,7 +64,7 @@ enum DaemonInstaller {
     /// Returns nil on success or when the user cancels, otherwise a message to show.
     static func install() -> String? {
         guard let daemon = bundled("corewised"),
-              let plist = bundled("local.corewise.daemon.plist"),
+              let plist = bundled("local.corewise.app.daemon.plist"),
               let script = bundled("install-daemon.sh") else {
             return "앱 안에 설치 파일이 없습니다. ./build.sh로 다시 빌드하세요."
         }

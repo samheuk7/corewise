@@ -1,6 +1,6 @@
 #!/bin/bash
 # 제어 데몬(corewised) 설치 — root로 실행.
-#   install-daemon.sh <corewised 경로> <local.corewise.daemon.plist 경로>
+#   install-daemon.sh <corewised 경로> <local.corewise.app.daemon.plist 경로>
 # sudo ./install.sh 와 앱의 '데몬 설치' 버튼(관리자 암호 창)이 같은 이 스크립트를 씁니다.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -9,7 +9,20 @@ DAEMON_BIN=${1:?corewised 경로가 필요합니다}
 PLIST=${2:?launchd plist 경로가 필요합니다}
 [ -f "$DAEMON_BIN" ] && [ ! -L "$DAEMON_BIN" ] || { echo "제어 데몬 파일이 없습니다: $DAEMON_BIN"; exit 1; }
 [ -f "$PLIST" ] && [ ! -L "$PLIST" ] || { echo "plist 파일이 없습니다: $PLIST"; exit 1; }
-launchctl bootout system/local.corewise.daemon 2>/dev/null || true
+# 등록 이름. 1.3.1까지는 local.corewise.daemon이었다. macOS는 처음 등록할 때의 개발자 이름을 계속 보여 주고
+# 나중에 앱과 연결해도 바꾸지 않으므로, 로그인 항목에 Corewise로 나오도록 새 이름으로 등록한다.
+LABEL=local.corewise.app.daemon
+OLD_LABEL=local.corewise.daemon
+# 팬을 두 데몬이 동시에 제어하지 않도록, 이전 데몬이 끝난 것을 확인한 뒤에 진행
+for L in "$OLD_LABEL" "$LABEL"; do
+  launchctl bootout "system/$L" 2>/dev/null || true
+  TRIES=0
+  while launchctl print "system/$L" >/dev/null 2>&1; do
+    TRIES=$((TRIES + 1))
+    if [ "$TRIES" -ge 15 ]; then echo "이전 제어 데몬이 종료되지 않았습니다: $L" >&2; exit 1; fi
+    sleep 1
+  done
+done
 # 설정 폴더: root 소유, admin 그룹만 쓰기 (데몬이 root로 읽으므로 아무나 쓸 수 있으면 안 됨)
 CFG_DIR=/Users/Shared/Corewise
 CFG=$CFG_DIR/config.json
@@ -49,10 +62,14 @@ if [ "$(uname -m)" = x86_64 ]; then
 fi
 install -d -m 755 /Library/PrivilegedHelperTools
 install -m 755 -o root -g wheel "$DAEMON_BIN" /Library/PrivilegedHelperTools/corewised
-install -m 644 -o root -g wheel "$PLIST" /Library/LaunchDaemons/local.corewise.daemon.plist
+install -m 644 -o root -g wheel "$PLIST" "/Library/LaunchDaemons/$LABEL.plist"
+rm -f "/Library/LaunchDaemons/$OLD_LABEL.plist"
+# macOS가 데몬을 앱과 연결할 수 있게, 데몬을 등록하기 전에 앱을 알려 둠
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+if [ -d /Applications/Corewise.app ]; then "$LSREGISTER" -f /Applications/Corewise.app >/dev/null 2>&1 || true; fi
 # 이전 데몬이 팬을 되돌리고 끝나기 전에는 등록이 실패할 수 있어 최대 10초 동안 다시 시도
 TRIES=0
-until ERR="$(launchctl bootstrap system /Library/LaunchDaemons/local.corewise.daemon.plist 2>&1)"; do
+until ERR="$(launchctl bootstrap system "/Library/LaunchDaemons/$LABEL.plist" 2>&1)"; do
   TRIES=$((TRIES + 1))
   if [ "$TRIES" -ge 10 ]; then echo "제어 데몬을 시작하지 못했습니다: $ERR" >&2; exit 1; fi
   sleep 1

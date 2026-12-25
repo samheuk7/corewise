@@ -47,7 +47,7 @@ cat > "$W/scripts/postinstall" <<'SH'
 set -u
 APP="${3%/}/Applications/Corewise.app"
 R="$APP/Contents/Resources"
-/bin/bash "$R/install-daemon.sh" "$R/corewised" "$R/local.corewise.daemon.plist" || exit 1
+/bin/bash "$R/install-daemon.sh" "$R/corewised" "$R/local.corewise.app.daemon.plist" || exit 1
 USER_NAME="$(stat -f %Su /dev/console)"
 if [ -n "$USER_NAME" ] && [ "$USER_NAME" != root ]; then
   sudo -u "$USER_NAME" /usr/bin/open "$APP" >/dev/null 2>&1 || true

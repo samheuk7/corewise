@@ -46,7 +46,7 @@ jobs:
           test -x build/Corewise.app/Contents/MacOS/Corewise
           test -x build/corewised
           plutil -lint build/Corewise.app/Contents/Info.plist
-          plutil -lint Resources/local.corewise.daemon.plist
+          plutil -lint Resources/local.corewise.app.daemon.plist
           test -x build/Corewise.app/Contents/Resources/install-daemon.sh
           test -x build/Corewise.app/Contents/Resources/corewised
           test -f build/Corewise.app/Contents/Resources/carriers.json
