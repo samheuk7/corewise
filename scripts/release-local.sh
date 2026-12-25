@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds the installer (.pkg) and disk image (.dmg) for every Mac on this machine and attaches them to a GitHub release — the same files
-# the CI "Package installers" step makes, for when Actions can't run (for example the monthly minutes ran out).
+# Builds the installer (.pkg) and disk image (.dmg) for every Mac on this machine and attaches them to a GitHub release.
+# This is the only way to publish a release: pushing a tag alone publishes nothing. The files are signed with this Mac's certificate.
 #   scripts/release-local.sh v1.1.0
 set -euo pipefail
 cd "$(dirname "$0")/.."

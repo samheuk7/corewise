@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
     paths-ignore: ['**.md']
   pull_request:
     paths-ignore: ['**.md']
@@ -16,8 +15,8 @@ concurrency:
 permissions:
   contents: read
 
-# Build and test share one macOS job; the installers are uploaded only for v* tags.
-# (scripts/release-local.sh makes and uploads the same files from a Mac when Actions can't run.)
+# Checks only: this workflow never touches a GitHub release, and pushing a v* tag doesn't start it.
+# Releases are signed with the developer's certificate, which exists only on their Mac: scripts/release-local.sh
 jobs:
   build:
     name: Build & test (macOS, Universal)
@@ -59,40 +58,4 @@ jobs:
 
       # One installer (.pkg) and one disk image (.dmg) for every Mac: the app is Universal.
       - name: Package installers
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
-          scripts/package.sh "$V"
-
-      - name: Upload installers
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
-        with:
-          name: Corewise-macos
-          path: |
-            dist/*.pkg
-            dist/*.dmg
-            dist/SHA256SUMS.txt
-          retention-days: 30
-
-  release:
-    name: Attach installers to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Corewise-macos
-          path: release-assets
-      - name: Create release (if needed) and upload
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Corewise ${TAG} (베타)" --prerelease \
-              --notes "One installer for every Mac (Intel and Apple Silicon). Open the .pkg and follow the installer (app + control daemon), or open the .dmg and drag Corewise.app to Applications (the app then installs the daemon). On Apple Silicon, fan/charge control starts switched off (experimental)."
-          fi
-          gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+        run: scripts/package.sh "0.0.0-dev.${GITHUB_RUN_NUMBER}"
