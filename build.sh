@@ -24,7 +24,7 @@ for A in "${ARCHS[@]}"; do
   SW=( -sdk $SDK -target $T -O -swift-version 5 -I Sources/CSMC -module-cache-path $OUT/mc-$A )
   $TC/swiftc "${SW[@]}" Sources/Shared/*.swift Sources/Daemon/main.swift $OUT/obj/smc-$A.o \
     -framework IOKit -o $OUT/obj/corewised-$A
-  $TC/swiftc "${SW[@]}" -parse-as-library Sources/Shared/*.swift Sources/Internet/*.swift Sources/App/*.swift $OUT/obj/smc-$A.o $OUT/obj/ddc-$A.o \
+  $TC/swiftc "${SW[@]}" -parse-as-library Sources/Shared/*.swift Sources/Internet/*.swift Sources/Cleanup/*.swift Sources/App/*.swift $OUT/obj/smc-$A.o $OUT/obj/ddc-$A.o \
     -framework IOKit -framework CoreGraphics -framework AppKit -framework SwiftUI -framework ServiceManagement -o $OUT/obj/Corewise-$A
 done
 $TC/lipo -create $OUT/obj/corewised-* -output $OUT/corewised

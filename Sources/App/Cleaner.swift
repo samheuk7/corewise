@@ -7,7 +7,9 @@ struct CleanItem: Identifiable, Hashable {
     var url: URL
     var size: Int64
     var selected: Bool
-    var name: String { url.lastPathComponent }
+    /// 폴더 이름만으로는 무엇인지 알기 어려울 때 대신 보여 줄 이름
+    var label: String? = nil
+    var name: String { label ?? url.lastPathComponent }
 }
 
 struct CleanCategory: Identifiable {
@@ -49,14 +51,32 @@ enum Cleaner {
     static func children(_ dir: URL, minSize: Int64 = 0, selected: Bool = true, filter: (URL) -> Bool = { _ in true }) -> [CleanItem] {
         let fm = FileManager.default
         guard let list = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) else { return [] }
-        return list.filter { !protectedNames.contains($0.lastPathComponent) && filter($0) }
+        let exclusions = ExclusionStore.load()
+        return list.filter { !protectedNames.contains($0.lastPathComponent) && !exclusions.blocksRemoval(of: $0.path) && filter($0) }
             .map { CleanItem(url: $0, size: FileSize.of($0), selected: selected) }
             .filter { $0.size > minSize }
             .sorted { $0.size > $1.size }
     }
 
+    /// 홈 폴더의 개발 도구 캐시. 쓰는 중인 도구의 캐시는 보여 주기만 하고 선택하지 않는다.
+    static func devCaches() -> [CleanItem] {
+        let exclusions = ExclusionStore.load()
+        return DevCache.all.compactMap { cache in
+            let url = home.appendingPathComponent(cache.path)
+            guard FileManager.default.fileExists(atPath: url.path), !exclusions.blocksRemoval(of: url.path) else { return nil }
+            let size = FileSize.of(url)
+            guard size > 0 else { return nil }
+            let busy = cache.busy.map { run("/usr/bin/pgrep", $0) == 0 } ?? false
+            return CleanItem(url: url, size: size, selected: cache.selected && !busy,
+                             label: cache.name + (busy ? " · 지금 사용 중" : ""))
+        }
+        .sorted { $0.size > $1.size }
+    }
+
     /// 불필요한 파일 스캔 (사용자 영역만, 시스템 파일은 건드리지 않음)
-    static func scanJunk() -> [CleanCategory] {
+    /// only: 예약 정리처럼 일부 분류만 필요할 때. 나머지는 읽지 않아 폴더 접근 권한도 묻지 않는다.
+    static func scanJunk(only: Set<String>? = nil) -> [CleanCategory] {
+        func want(_ id: String) -> Bool { only?.contains(id) ?? true }
         let old = Date().addingTimeInterval(-30 * 86400)
         func isOld(_ u: URL) -> Bool {
             ((try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()) < old
@@ -67,19 +87,16 @@ enum Cleaner {
             CleanCategory(id: "logs", title: "로그 파일", detail: "앱·시스템 진단 기록", icon: "doc.text",
                           items: children(lib("Logs"))),
             CleanCategory(id: "saved", title: "저장된 앱 상태", detail: "창 복원용 데이터", icon: "macwindow",
-                          items: children(lib("Saved Application State"))),
-            CleanCategory(id: "xcode", title: "개발 도구 캐시", detail: "Xcode DerivedData · 시뮬레이터 캐시 · 패키지 캐시", icon: "hammer",
+                          items: want("saved") ? children(lib("Saved Application State")) : []),
+            CleanCategory(id: "xcode", title: "개발 도구 캐시", detail: "Xcode DerivedData · 시뮬레이터 캐시 · npm·pip·uv·Gradle·Cargo 등 패키지 캐시", icon: "hammer",
                           items: children(lib("Developer/Xcode/DerivedData"))
                             + children(lib("Developer/Xcode/iOS DeviceSupport"), selected: false)
                             + children(lib("Developer/CoreSimulator/Caches"))
-                            + [home.appendingPathComponent(".npm/_cacache"), home.appendingPathComponent(".gradle/caches"),
-                               home.appendingPathComponent(".cache/pip"), home.appendingPathComponent(".cocoapods/repos")]
-                                .filter { FileManager.default.fileExists(atPath: $0.path) }
-                                .map { CleanItem(url: $0, size: FileSize.of($0), selected: true) }),
+                            + devCaches()),
             CleanCategory(id: "mail", title: "메일 첨부 다운로드", detail: "Mail에서 열어본 첨부 파일 사본", icon: "paperclip",
-                          items: children(lib("Containers/com.apple.mail/Data/Library/Mail Downloads"))),
+                          items: want("mail") ? children(lib("Containers/com.apple.mail/Data/Library/Mail Downloads")) : []),
             CleanCategory(id: "installers", title: "오래된 설치 파일", detail: "다운로드 폴더의 30일 지난 .dmg/.pkg/.zip (기본 해제)", icon: "shippingbox",
-                          items: children(home.appendingPathComponent("Downloads"), selected: false) {
+                          items: !want("installers") ? [] : children(home.appendingPathComponent("Downloads"), selected: false) {
                               ["dmg", "pkg", "zip", "xip"].contains($0.pathExtension.lowercased()) && isOld($0)
                           }),
         ]

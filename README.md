@@ -9,7 +9,7 @@
 <details>
 <summary><b>English</b></summary>
 
-Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, a cleaner and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops.
+Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later): system monitoring (CPU, memory, GPU, disk, network, battery, every temperature sensor), fan control with smart curves, a battery charge limit, Intel Turbo Boost on/off, external display brightness sync, menu bar icon hiding, cleanup tools (caches, large files, duplicates, similar photos, app removal), a security settings check, Homebrew app updates and an optional internet outage log that shows which part of the connection failed (off by default; carrier report text is for Korean ISPs). Fan, charge and turbo control run in a small root daemon (`corewised`), which always hands the fans back to macOS when it stops.
 
 - **Status:** beta. Checked on a MacBookPro16,4 (Intel). On Apple Silicon, fan and charge control is experimental and off by default (monitoring works).
 - **Install:** download `Corewise-<version>.pkg` from [Releases](https://github.com/samheuk7/corewise/releases) (one file for every Mac) and follow the installer. It installs the app and the daemon. The app isn't notarized yet: if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
@@ -20,7 +20,7 @@ Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later):
 </details>
 
 ## 개발 배경
-기존의 터보 부스트 제어 앱과 팬 제어 앱, 그리고 macOS 메뉴바 시스템 모니터 [Stats](https://github.com/exelban/stats)의 아이디어를 참고해 직접 개발했습니다. 다른 앱의 소스 코드는 가져오지 않았습니다.
+기존의 터보 부스트 제어 앱과 팬 제어 앱, 그리고 macOS 메뉴바 시스템 모니터 [Stats](https://github.com/exelban/stats), Mac 정리 앱 [PureMac](https://github.com/momenbasel/PureMac)의 아이디어를 참고해 직접 개발했습니다. 다른 앱의 소스 코드는 가져오지 않았습니다.
 Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이 되면 좋겠습니다. 불편한 점이나 개선 아이디어가 있으면 [Issues](https://github.com/samheuk7/corewise/issues)로 알려 주세요.
 
 ## 기능
@@ -31,7 +31,12 @@ Mac의 성능과 발열을 더 편하게 관리하고 싶은 분들께 도움이
 - **배터리** — 과충전 방지(충전 한도 50~100%, 메뉴바에서 바로 조절), 재충전 구간, 고온 시 충전 일시정지, 한도까지 방전, 1회 완충
 - **디스플레이** — 외부 모니터 밝기를 내장 디스플레이에 동기화(DDC/CI, 미지원 모니터는 소프트웨어 감광), 수동 조절
 - **메뉴바 아이콘 숨기기** — 구분선 왼쪽 아이콘 접기/펼치기, 자동 접기
-- **정리** — 캐시·로그·개발 도구 캐시·오래된 설치 파일 정리, 앱 + 관련 파일 제거, 삭제된 앱 잔여 파일 찾기 (모두 휴지통으로 이동)
+- **정리** — 캐시·로그·개발 도구 캐시(npm, uv, Gradle, Cargo 등)·오래된 설치 파일 정리, 앱 + 관련 파일 제거, 삭제된 앱 잔여 파일 찾기. 모두 휴지통으로 이동하며, 지우지 않을 폴더를 **제외 목록**에 넣을 수 있습니다.
+- **예약 정리** — 정한 간격마다 캐시·로그를 확인해 알림을 보내거나 휴지통으로 옮깁니다. 기본으로 꺼져 있고, 켜도 처음에는 알림만 보냅니다. 실행 중인 앱의 캐시는 건너뛰고 휴지통은 비우지 않습니다.
+- **저장 공간 분석** — 폴더별 용량을 큰 순서로 표시, 100MB가 넘는 파일 찾기
+- **중복 파일 · 비슷한 사진** — 내용이 완전히 같은 파일과 비슷해 보이는 사진 찾기. 미리 선택해 두지 않으며, 묶음마다 하나는 반드시 남깁니다.
+- **보안 점검** — FileVault, 방화벽, Gatekeeper, 시스템 무결성 보호(SIP)가 켜져 있는지 확인. 설정을 바꾸거나 악성 코드를 검사하지는 않습니다.
+- **앱 업데이트** — Homebrew로 설치한 앱의 새 버전 확인과 업데이트. 버튼을 누를 때만 인터넷에 연결합니다.
 
 ## 구성
 - `Corewise.app` — 메뉴바 팝업 + 대시보드 창. 모니터링·정리·디스플레이는 일반 권한으로 동작합니다.
@@ -80,7 +85,7 @@ sudo ./install.sh
 ```
 
 ### 테스트
-팬 커브·긴급 냉각, 충전 한도·재충전 구간·고온 일시정지, 팬 RPM 변화 속도, 설정 파일 읽기는 단위 테스트로 검사합니다.
+팬 커브·긴급 냉각, 충전 한도·재충전 구간·고온 일시정지, 팬 RPM 변화 속도, 설정 파일 읽기, 중복 파일 판별과 정리 제외 규칙은 단위 테스트로 검사합니다.
 SMC나 root 권한 없이 실행됩니다.
 ```bash
 swift test

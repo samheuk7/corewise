@@ -26,6 +26,14 @@ final class CleanerState: ObservableObject {
         for j in categories[i].items.indices { categories[i].items[j].selected = on }
     }
 
+    /// 제외 목록에 넣고 지금 보이는 결과에서도 바로 뺀다.
+    func exclude(_ url: URL) {
+        ExclusionStore.shared.add(url.path)
+        let list = ExclusionStore.shared.list
+        for i in categories.indices { categories[i].items.removeAll { list.blocksRemoval(of: $0.url.path) } }
+        categories.removeAll { $0.items.isEmpty }
+    }
+
     func clean() async {
         guard !cleaning else { return }
         cleaning = true
@@ -90,15 +98,18 @@ struct CleanerPage: View {
                     .buttonStyle(.borderless)
                 }
                 if s.expanded.contains(cat.id) {
-                    ForEach($cat.items) { $item in ItemRow(item: $item) }
+                    ForEach($cat.items) { $item in ItemRow(item: $item, exclude: { s.exclude(item.url) }) }
                 }
             }
         }
+        ScheduleCard()
+        ExclusionCard()
     }
 }
 
 struct ItemRow: View {
     @Binding var item: CleanItem
+    var exclude: (() -> Void)? = nil
     var body: some View {
         HStack {
             Toggle("", isOn: $item.selected).labelsHidden()
@@ -106,6 +117,11 @@ struct ItemRow: View {
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
                 .buttonStyle(.borderless).help(item.url.path)
                 .accessibilityLabel("Finder에서 보기")
+            if let exclude {
+                Button(action: exclude) { Image(systemName: "hand.raised") }
+                    .buttonStyle(.borderless).help("앞으로 정리하지 않기 (제외 목록에 추가)")
+                    .accessibilityLabel("제외 목록에 추가")
+            }
             Spacer()
             Text(Fmt.bytes(Double(item.size))).monospacedDigit().foregroundStyle(.secondary)
         }

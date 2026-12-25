@@ -2,13 +2,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview, cpu, memory, gpu, storage, internet, battery, fans, displays, cleaner, uninstaller, settings
+    case overview, cpu, memory, gpu, storage, internet, battery, fans, displays, cleaner, space, duplicates, photos, uninstaller, security, updates, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "개요"; case .cpu: return "CPU"; case .memory: return "메모리"; case .gpu: return "GPU"
         case .storage: return "저장소·네트워크"; case .internet: return "인터넷"; case .battery: return "배터리"; case .fans: return "팬·온도"; case .displays: return "디스플레이"
-        case .cleaner: return "불필요한 파일 정리"; case .uninstaller: return "앱 제거"; case .settings: return "설정"
+        case .cleaner: return "불필요한 파일 정리"; case .space: return "저장 공간 분석"; case .duplicates: return "중복 파일"
+        case .photos: return "비슷한 사진"; case .uninstaller: return "앱 제거"; case .security: return "보안 점검"; case .updates: return "앱 업데이트"; case .settings: return "설정"
         }
     }
     var icon: String {
@@ -16,6 +17,8 @@ enum Page: String, CaseIterable, Identifiable {
         case .overview: return "square.grid.2x2"; case .cpu: return "cpu"; case .memory: return "memorychip"
         case .gpu: return GPUIcon.name; case .storage: return "internaldrive"; case .internet: return "network"; case .battery: return "battery.75percent"
         case .fans: return "fan"; case .displays: return "display.2"; case .cleaner: return "sparkles"; case .uninstaller: return "trash"; case .settings: return "gearshape"
+        case .space: return "chart.bar.doc.horizontal"; case .duplicates: return "doc.on.doc"; case .photos: return "photo.on.rectangle"
+        case .security: return "checkmark.shield"; case .updates: return "arrow.down.app"
         }
     }
 }
@@ -29,7 +32,8 @@ struct DashboardView: View {
             List(selection: Binding(get: { page }, set: { if let p = $0 { page = p } })) {
                 Section("모니터링") { ForEach([Page.overview, .cpu, .memory, .gpu, .storage, .internet]) { link($0) } }
                 Section("제어") { ForEach([Page.fans, .battery, .displays]) { link($0) } }
-                Section("정리") { ForEach([Page.cleaner, .uninstaller]) { link($0) } }
+                Section("정리") { ForEach([Page.cleaner, .space, .duplicates, .photos, .uninstaller]) { link($0) } }
+                Section("점검") { ForEach([Page.security, .updates]) { link($0) } }
                 Section { link(.settings) }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
@@ -52,7 +56,12 @@ struct DashboardView: View {
                     case .fans: FansPage(model: model)
                     case .displays: DisplaysPage()
                     case .cleaner: CleanerPage()
+                    case .space: SpacePage()
+                    case .duplicates: DuplicatesPage()
+                    case .photos: PhotosPage()
                     case .uninstaller: UninstallerPage()
+                    case .security: SecurityPage()
+                    case .updates: UpdatesPage()
                     case .settings: SettingsPage(model: model)
                     }
                 }

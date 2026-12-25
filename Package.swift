@@ -33,6 +33,18 @@ let package = Package(
             path: "Sources/Internet",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // Cleanup and maintenance tools: used only by the app, never compiled into the root daemon.
+        .target(
+            name: "CorewiseCleanup",
+            path: "Sources/Cleanup",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .testTarget(
+            name: "CorewiseCleanupTests",
+            dependencies: ["CorewiseCleanup"],
+            path: "Tests/CorewiseCleanupTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(
             name: "CorewiseInternetTests",
             dependencies: ["CorewiseInternet"],
