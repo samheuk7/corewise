@@ -124,8 +124,10 @@ final class AppModel: ObservableObject {
         if let d = try? Data(contentsOf: Paths.status) { daemon = try? JSON.dec.decode(DaemonStatus.self, from: d) }
         if daemonAlive { daemonSilentSince = nil }
         else if daemonSilentSince == nil { daemonSilentSince = ProcessInfo.processInfo.systemUptime }
-        // 1회 완충은 전원 분리 또는 100% 도달 시 자동 해제
-        if config.battery.topUp, battery.present, !battery.pluggedIn || battery.percent >= 100 {
+        // 1회 완충은 전원 분리 또는 완충 시 자동 해제. 앱이 꺼져 있던 동안에는 데몬이 끝내고 알려 줌.
+        if config.battery.topUp, battery.present,
+           !battery.pluggedIn || ChargePolicy.isFull(percent: battery.percent, fullyCharged: battery.fullyCharged)
+            || (daemonAlive && daemon?.battery?.topUpEnded == true) {
             config.battery.topUp = false
         }
     }

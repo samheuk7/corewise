@@ -91,13 +91,14 @@ final class SMC {
 }
 
 extension SMC {
-    /// 프로세스 종료 시 모든 팬을 자동 모드로 되돌리는 안전망
-    func open_restore() {
+    /// 프로세스 종료 시 모든 팬을 자동 모드로 되돌리는 안전망.
+    /// `keepLimit`: 하드웨어가 지키는 충전 한도(Intel)는 남겨 둠. 제거할 때는 false로 전부 되돌림.
+    func open_restore(keepLimit: Bool = true) {
         guard Machine.smcWritesAllowed else { return }   // 쓰기가 꺼진 Mac에서는 되돌릴 것도 없음
         let n = Int(double("FNum") ?? 0)
         for i in 0..<n where exists("F\(i)Md") { try? write("F\(i)Md", 0) }
         if exists("FS! ") { try? writeBytes("FS! ", [0, 0]) }
         if Machine.isAppleSilicon, exists("Ftst") { try? write("Ftst", 0) }
-        ChargeControl.restoreDefaults()   // 데몬이 죽어도 충전이 막힌 채로 남지 않게
+        ChargeControl.restoreDefaults(keepLimit: keepLimit)   // 데몬이 죽어도 충전이 막힌 채로 남지 않게
     }
 }

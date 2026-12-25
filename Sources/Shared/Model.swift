@@ -18,7 +18,7 @@ enum FanMode: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .system: return "macOS 자동 제어로 돌려줍니다."
         case .silent: return "78°C까지 최소 RPM. 문서·웹 작업용."
-        case .smart: return "평소엔 조용히, 부하·지정 앱 감지 시 선제 냉각."
+        case .smart: return "평소엔 조용히, 부하가 오르거나 지정한 앱이 일할 때 선제 냉각."
         case .work: return "스로틀링 온도 전에 미리 식혀 클럭 유지."
         case .performance: return "온도를 최대한 낮게. 빌드·렌더링·게임."
         case .max: return "모든 팬 최대 RPM."
@@ -100,7 +100,7 @@ struct BatteryConfig: Codable, Equatable {
     var heatProtection = true
     /// 한도보다 높으면 어댑터 연결 중에도 한도까지 방전
     var dischargeToLimit = false
-    /// 한 번만 100%까지 완충 (전원 분리 시 해제)
+    /// 한 번만 100%까지 완충 (전원 분리나 완충 시 데몬이 끝냄)
     var topUp = false
 
     init() {}
@@ -121,6 +121,8 @@ struct BatteryControlStatus: Codable {
     var discharging: Bool
     var reason: String
     var canDischarge: Bool? = nil
+    /// 요청한 1회 완충이 끝났는지. 앱은 이 값을 보고 설정의 완충 요청을 끔.
+    var topUpEnded: Bool? = nil
 }
 
 struct DaemonStatus: Codable {

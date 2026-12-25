@@ -78,6 +78,8 @@ enum ChargeControl {
 
     static var method: Method {
         let s = SMC.shared
+        // Intel은 한도를 하드웨어에 저장하는 BCLM을 먼저 씀 (잠자기·종료 중에도 한도가 지켜짐)
+        if !Machine.isAppleSilicon, s.exists("BCLM") { return .bclm }
         if s.exists("CHTE") { return .chte }
         if s.exists("CH0B") { return .ch0b }
         if s.exists("BCLM") { return .bclm }
@@ -93,17 +95,33 @@ enum ChargeControl {
         try SMC.shared.writeBytes(key, bytes)
     }
 
-    /// 충전 허용/차단 (어댑터 전원으로는 계속 동작)
-    static func setCharging(_ allow: Bool, bclmLimit: Int = 100) throws {
+    /// 충전 허용/차단 (어댑터 전원으로는 계속 동작). BCLM은 차단이 없고 한도만 있으므로 setHardwareLimit을 씀.
+    static func setCharging(_ allow: Bool) throws {
         switch method {
         case .chte: try setKey("CHTE", on: !allow, onByte: 0x01)
         case .ch0b:
             try setKey("CH0B", on: !allow, onByte: 0x02)
             if SMC.shared.exists("CH0C") { try setKey("CH0C", on: !allow, onByte: 0x02) }
-        case .bclm: try SMC.shared.write("BCLM", Double(allow ? 100 : bclmLimit))
-        case .none: break
+        case .bclm, .none: break
         }
     }
+
+    /// 하드웨어에 저장된 충전 한도 (BCLM). 이미 같은 값이면 쓰지 않음.
+    static func setHardwareLimit(_ percent: Int) throws {
+        if let now = SMC.shared.double("BCLM"), Int(now) == percent { return }
+        try SMC.shared.write("BCLM", Double(percent))
+    }
+
+    /// 1.3.2까지는 CH0B와 BCLM이 둘 다 있는 Intel Mac에서 CH0B로 충전을 막았으므로, 막힌 채 남아 있으면 풀어 줌.
+    static func clearLegacyBlock() {
+        guard method == .bclm else { return }
+        for key in ["CH0B", "CH0C"] where SMC.shared.raw(key)?.bytes.contains(where: { $0 != 0 }) == true {
+            try? setKey(key, on: false, onByte: 0)
+        }
+    }
+
+    /// 데몬이 끝날 때 하드웨어에 남겨 둘 충전 한도. 데몬이 한도를 정한 뒤에 채워짐.
+    static var limitAfterExit: Int?
 
     /// 어댑터 연결 상태에서 배터리로 강제 방전 (제한치보다 높을 때 끌어내리기)
     static func setDischarge(_ on: Bool) throws {
@@ -111,8 +129,12 @@ enum ChargeControl {
         else if SMC.shared.exists("CH0I") { try setKey("CH0I", on: on, onByte: 0x01) }
     }
 
-    static func restoreDefaults() {
+    /// 충전을 macOS 기본 동작으로 되돌림.
+    /// `keepLimit`: 하드웨어가 지키는 한도는 남겨, Mac을 끄거나 데몬이 쉬는 동안에도 한도가 유지되게 함.
+    static func restoreDefaults(keepLimit: Bool = false) {
         try? setDischarge(false)
         try? setCharging(true)
+        // 데몬이 아직 한도를 정하지 않았으면(시작 직후 종료) 저장된 한도를 건드리지 않음
+        if method == .bclm, let limit = keepLimit ? limitAfterExit : 100 { try? setHardwareLimit(limit) }
     }
 }

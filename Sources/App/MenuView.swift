@@ -144,7 +144,8 @@ struct MenuView: View {
                 .foregroundStyle(enabled ? .primary : .secondary)
         }
         .help(unsupported ? "이 Mac은 충전 제어를 지원하지 않습니다."
-                          : "충전 한도: 배터리가 이 비율에 닿으면 충전을 멈추고 전원으로만 동작합니다. 한도보다 \(model.config.battery.sailing)% 낮아지면 다시 충전합니다.")
+                          : "충전 한도: 배터리가 이 비율에 닿으면 충전을 멈추고 전원으로만 동작합니다."
+                              + (model.daemon?.battery?.method == ChargeControl.Method.bclm.rawValue ? "" : " 한도보다 \(model.config.battery.sailing)% 낮아지면 다시 충전합니다."))
     }
 
     func statusLine(_ d: DaemonStatus) -> String {

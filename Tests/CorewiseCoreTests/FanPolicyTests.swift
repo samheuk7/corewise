@@ -137,9 +137,14 @@ struct PolicyTests {
     }
 
     @Test func smartBoostUsesPerformanceCurve() {
-        #expect(demand(.smart, cpu: 40, boost: true) == D(0.25, "고성능(부스트)"))
+        #expect(demand(.smart, cpu: 40, load: 0.2, boost: true) == D(0.25, "고성능(부스트)"))
         // Boost only matters in smart mode.
-        #expect(demand(.work, cpu: 40, boost: true).name == "작업")
+        #expect(demand(.work, cpu: 40, load: 0.2, boost: true).name == "작업")
+    }
+
+    @Test func idleBoostAppStaysQuiet() {
+        // Docker or Xcode merely being open must not spin the fans up.
+        #expect(demand(.smart, cpu: 55, load: 0.05, boost: true) == D(0, "조용히"))
     }
 
     @Test func gpuGetsFiveDegreeMargin() {
@@ -166,6 +171,43 @@ struct PolicyTests {
                     }
                 }
             }
+        }
+    }
+}
+
+@Suite("LoadGate")
+struct LoadGateTests {
+    @Test func risesAtOnceAndFallsAfterHold() {
+        var g = FanLoadGates().smart
+        #expect(g.update(0.31) == 1)
+        #expect(g.update(0.90) == 3)
+        for _ in 1..<LoadGate.holdSeconds { #expect(g.update(0.1) == 3) }
+        #expect(g.update(0.1) == 2)          // one level at a time
+    }
+
+    @Test func loadAroundTheThresholdDoesNotFlap() {
+        // 20-40% every 10 s switched the curve 59 times in 10 minutes before the gate.
+        var g = FanLoadGates().smart
+        var switches = 0, last = 0
+        for s in 0..<600 {
+            let level = g.update(0.3 + 0.1 * sin(Double(s) / 10 * 2 * .pi))
+            if level != last { switches += 1; last = level }
+        }
+        #expect(switches == 1)
+    }
+
+    @Test func shortDipDoesNotCount() {
+        var g = FanLoadGates().boost
+        _ = g.update(0.5)
+        for _ in 0..<10 { _ = g.update(0) }
+        _ = g.update(0.12)                    // back above the leave threshold: start counting again
+        for _ in 0..<10 { #expect(g.update(0) == 1) }
+    }
+
+    @Test func matchesInstantLevelsWhenRising() {
+        for l in stride(from: 0.0, through: 1.0, by: 0.01) {
+            var g = FanLoadGates()
+            #expect(g.update(l) == FanLoad.instant(l))
         }
     }
 }

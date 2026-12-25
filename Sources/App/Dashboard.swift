@@ -270,8 +270,13 @@ struct BatteryPage: View {
                     Text("\(model.config.battery.limit)%").monospacedDigit().frame(width: 44)
                 }
                 .disabled(!model.config.battery.limitEnabled)
-                Stepper("재충전 시작: 한도 −\(model.config.battery.sailing)%", value: $model.config.battery.sailing, in: 1...20)
-                    .disabled(!model.config.battery.limitEnabled)
+                if model.daemon?.battery?.method == ChargeControl.Method.bclm.rawValue {
+                    Text("이 Mac은 한도를 하드웨어에 저장하므로 잠자기나 종료 중에도 한도가 지켜집니다. 다시 충전을 시작하는 지점은 Mac이 정하며, 실제로 멈추는 지점은 한도와 몇 % 다를 수 있습니다.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Stepper("재충전 시작: 한도 −\(model.config.battery.sailing)%", value: $model.config.battery.sailing, in: 1...20)
+                        .disabled(!model.config.battery.limitEnabled)
+                }
                 Toggle("최적화 충전: 배터리 40°C 이상이면 충전 일시정지", isOn: $model.config.battery.heatProtection)
                 let canDischarge = model.daemon?.battery?.canDischarge ?? true
                 Toggle("한도보다 높으면 전원 연결 중에도 한도까지 방전", isOn: $model.config.battery.dischargeToLimit)
@@ -402,7 +407,7 @@ struct SettingsPage: View {
             Toggle(isOn: $barNet) { Label("네트워크 다운로드·업로드 속도", systemImage: "arrow.up.arrow.down") }
         }
         HiderCard()
-        Card(title: "부스트 앱 (스마트 모드에서 실행 중이면 고성능 냉각)") {
+        Card(title: "부스트 앱 (스마트 모드에서 일하는 중이면 고성능 냉각)") {
             ForEach(model.boostApps, id: \.self) { id in
                 HStack {
                     Text(id).font(.callout.monospaced())
@@ -413,6 +418,7 @@ struct SettingsPage: View {
                         .accessibilityLabel("\(id) 목록에서 빼기")
                 }
             }
+            Text("켜져 있기만 할 때는 조용히 두고, CPU 부하가 15%를 넘으면 고성능 커브로 바꿉니다.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("앱 추가…") { pickApp() }
                 Button("기본값 복원") { model.boostApps = AppModel.defaultBoostApps }

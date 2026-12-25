@@ -32,6 +32,15 @@ if args.contains("--dump") {
     exit(0)
 }
 
+// 제거할 때: 팬은 자동으로, 하드웨어에 저장해 둔 충전 한도까지 모두 macOS 기본값으로 되돌림
+if args.contains("--restore") {
+    guard getuid() == 0 else { print("root로 실행해야 합니다: sudo corewised --restore"); exit(1) }
+    SMC.shared.open_restore(keepLimit: false)
+    print("팬과 충전을 macOS 기본값으로 되돌렸습니다.")
+    exit(0)
+}
+if args.count > 1 { print("사용법: corewised [--probe | --dump | --restore]"); exit(2) }
+
 guard getuid() == 0 else { print("corewised는 root로 실행해야 합니다 (sudo 또는 LaunchDaemon)."); exit(1) }
 
 /// Turbo Boost Switcher의 DisableTurboBoost.64bits.kext (MSR 0x1A0 터보 비활성 비트 설정).
@@ -108,6 +117,10 @@ final class Controller {
     var gpuHold = SensorHold()
     var batterySteps = 0
     var loadEMA = 0.0
+    var loadGates = FanLoadGates()
+    var topUp = TopUpLatch()
+    var appAlive = true
+    var lastBoost = false
     var current: [Double] = []
     let load = CPULoad()
     var tick = 0
@@ -124,6 +137,8 @@ final class Controller {
     var turboRetryAfter = Date.distantPast
     var turboFailMessage: String?
     var turboBusy = false
+    /// "끄기"에서 "건드리지 않음"으로 바꾸면 Corewise가 끈 터보를 한 번 되돌려 놓고 손을 뗌
+    var turboRelease = false
     let turboQueue = DispatchQueue(label: "corewise.turbo")
 
     /// 터보 부스트: 커널 확장을 올리면 터보 꺼짐, 내리면 터보 켜짐. 저전력 모드는 절대 변경하지 않음.
@@ -142,9 +157,12 @@ final class Controller {
             return
         }
         let mode = config.turbo
-        if mode != appliedTurbo { turboRetryAfter = .distantPast; turboFailMessage = nil }
+        if mode != appliedTurbo {
+            turboRetryAfter = .distantPast; turboFailMessage = nil
+            turboRelease = mode == .system && appliedTurbo == .off
+        }
         appliedTurbo = mode
-        let want = mode.wantsTurboOff   // true = 터보 끄기(kext 로드), nil = 건드리지 않음
+        let want = mode.wantsTurboOff ?? (turboRelease ? false : nil)   // true = 터보 끄기(kext 로드), nil = 건드리지 않음
         let retryOK = Date() >= turboRetryAfter
         turboBusy = true
         turboQueue.async {
@@ -167,6 +185,7 @@ final class Controller {
             DispatchQueue.main.async {
                 self.turboBusy = false
                 if success { self.turboFailMessage = nil }
+                if !loaded, self.appliedTurbo == mode { self.turboRelease = false }
                 if let failed {
                     self.turboRetryAfter = Date().addingTimeInterval(60)
                     self.turboFailMessage = failed
@@ -181,7 +200,7 @@ final class Controller {
     /// 과충전 방지 + 최적화 충전 (5초마다)
     func batteryStep() {
         let b = BatteryInfo.read()
-        let cfg = config.battery
+        var cfg = config.battery
         guard b.present, chargeMethod != .none else {
             batteryStatus = BatteryControlStatus(method: chargeMethod.rawValue, chargingAllowed: true, discharging: false,
                                                  reason: b.present ? "이 Mac은 충전 제어 미지원" : "배터리 없음")
@@ -192,6 +211,10 @@ final class Controller {
                                                  reason: Controller.appleSiliconNotice)
             return
         }
+        let requested = cfg.topUp
+        cfg.topUp = topUp.isActive(requested: requested, percent: b.percent, pluggedIn: b.pluggedIn, fullyCharged: b.fullyCharged)
+        let topUpEnded = requested && !cfg.topUp
+        if chargeMethod == .bclm { hardwareLimitStep(b, cfg, topUpEnded: topUpEnded); return }
         let decision = ChargePolicy.decide(percent: b.percent, pluggedIn: b.pluggedIn, temperature: b.temperature,
                                            config: cfg, chargingAllowed: chargingAllowed, heatPaused: heatPaused,
                                            canDischarge: ChargeControl.canDischarge)
@@ -203,7 +226,7 @@ final class Controller {
         if ChargePolicy.shouldWriteCharging(allow: allow, applied: chargingAllowed, charging: b.charging,
                                             firstRun: batterySteps == 1, periodic: periodic) {
             if !allow && !chargingAllowed && b.charging { print("충전 차단이 풀려 있어 다시 적용 (잠자기 복귀 등)") }
-            do { try ChargeControl.setCharging(allow, bclmLimit: cfg.limit); chargingAllowed = allow }
+            do { try ChargeControl.setCharging(allow); chargingAllowed = allow }
             catch { reason = "충전 제어 실패: \(error)" }
         }
         if ChargePolicy.shouldWriteDischarge(discharge: discharge, applied: discharging, firstRun: batterySteps == 1, periodic: periodic) {
@@ -212,7 +235,43 @@ final class Controller {
         }
         batteryStatus = BatteryControlStatus(method: chargeMethod.rawValue, chargingAllowed: chargingAllowed,
                                              discharging: discharging, reason: reason,
-                                             canDischarge: ChargeControl.canDischarge)
+                                             canDischarge: ChargeControl.canDischarge, topUpEnded: topUpEnded)
+    }
+
+    /// Intel(BCLM): 충전 한도를 하드웨어에 늘 넣어 두어, 잠자기나 종료 중에도 한도가 지켜지게 함
+    func hardwareLimitStep(_ b: BatteryInfo, _ cfg: BatteryConfig, topUpEnded: Bool) {
+        let canDischarge = ChargeControl.canDischarge
+        let d = ChargePolicy.decideHardwareLimit(percent: b.percent, pluggedIn: b.pluggedIn, charging: b.charging,
+                                                 temperature: b.temperature, config: cfg, heatPaused: heatPaused,
+                                                 canDischarge: canDischarge)
+        heatPaused = d.heatPaused
+        var reason = d.reason
+        batterySteps += 1
+        if batterySteps == 1 { ChargeControl.clearLegacyBlock() }
+        ChargeControl.limitAfterExit = d.baseLimit
+        do { try ChargeControl.setHardwareLimit(d.limit) } catch { reason = "충전 제어 실패: \(error)" }
+        if ChargePolicy.shouldWriteDischarge(discharge: d.discharge, applied: discharging, firstRun: batterySteps == 1,
+                                             periodic: batterySteps % 12 == 0) {
+            do { try ChargeControl.setDischarge(d.discharge); discharging = d.discharge }
+            catch { reason = "방전 제어 실패: \(error)" }
+        }
+        chargingAllowed = d.allow
+        batteryStatus = BatteryControlStatus(method: chargeMethod.rawValue, chargingAllowed: d.allow,
+                                             discharging: discharging, reason: reason,
+                                             canDischarge: canDischarge, topUpEnded: topUpEnded)
+    }
+
+    /// 메뉴바 앱이 실행 중인지. 부스트 앱 감지는 앱이 하므로, 앱이 꺼지면 마지막 부스트 상태를 믿지 않음.
+    static func isAppRunning() -> Bool {
+        let n = proc_listallpids(nil, 0)
+        guard n > 0 else { return true }   // 확인할 수 없으면 예전처럼 설정을 따름
+        var pids = [Int32](repeating: 0, count: Int(n) + 32)
+        let got = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<Int32>.size)))
+        var name = [CChar](repeating: 0, count: 256)
+        return pids.prefix(max(0, got)).contains { pid in
+            guard pid > 0, proc_name(pid, &name, UInt32(name.count)) > 0 else { return false }
+            return String(cString: name) == "Corewise"
+        }
     }
 
     init() {
@@ -251,7 +310,10 @@ final class Controller {
               let d = try? Data(contentsOf: Paths.config),
               let c = try? JSON.dec.decode(FanConfig.self, from: d) else { return }
         if c != config { print("설정 변경: \(c.mode.rawValue) boost=\(c.boost)") }
+        let batteryChanged = c.battery != config.battery
         config = c
+        topUp.configLoaded(requested: c.battery.topUp)
+        if batteryChanged, tick > 1 { batteryStep() }   // 5초를 기다리지 않고 바로 적용
     }
 
     /// Apple Silicon: 팬·충전 쓰기는 직접 켠 경우에만 (Machine.smcWritesAllowed). 5초마다 다시 확인.
@@ -302,8 +364,13 @@ final class Controller {
         cpuEMA = cpuHold.update(cpu)   // 잠깐 안 읽히면 몇 초간 마지막 값 유지
         gpuEMA = gpuHold.update(gpu)
         loadEMA += (load.sample() - loadEMA) * 0.3
+        let level = loadGates.update(loadEMA)
 
-        let (demand, curveName) = Policy.demand(config: config, cpu: cpuEMA, gpu: gpuEMA, load: loadEMA,
+        if config.boost, !lastBoost || tick % 5 == 0 { appAlive = Controller.isAppRunning() }
+        lastBoost = config.boost
+        var active = config
+        active.boost = config.boost && appAlive
+        let (demand, curveName) = Policy.demand(config: active, cpu: cpuEMA, gpu: gpuEMA, load: loadEMA, level: level,
                                                  rawCPU: cpu, rawGPU: gpu)
         var message: String?
 
@@ -350,7 +417,8 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
     s.setEventHandler {
         print("종료 신호 \(sig): 시스템 자동 제어로 복구")
         controller.setManual(false)
-        if controller.writesAllowed { ChargeControl.restoreDefaults() }
+        // Intel의 하드웨어 충전 한도는 남겨, Mac을 끈 동안에도 한도가 지켜지게 함
+        if controller.writesAllowed { ChargeControl.restoreDefaults(keepLimit: true) }
         exit(0)
     }
     s.resume()

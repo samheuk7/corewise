@@ -175,3 +175,90 @@ struct HeatTests {
         #expect(d.reason == "80% 도달 — 충전 유지(과충전 방지)")
     }
 }
+
+@Suite("ChargePolicy — limit stored in hardware (Intel)")
+struct HardwareLimitTests {
+    private func hw(_ percent: Int, _ cfg: BatteryConfig = battery(), plugged: Bool = true, charging: Bool = true,
+                    temp: Double? = 30, wasHeatPaused: Bool = false, canDischarge: Bool = false) -> HardwareLimitDecision {
+        ChargePolicy.decideHardwareLimit(percent: percent, pluggedIn: plugged, charging: charging, temperature: temp,
+                                         config: cfg, heatPaused: wasHeatPaused, canDischarge: canDischarge)
+    }
+
+    @Test func limitIsStoredBeforeItIsReached() {
+        // The daemon can't act while the Mac sleeps, so the limit must already be in place.
+        for p in [5, 40, 60, 79, 80, 100] { #expect(hw(p).limit == 80, "\(p)%") }
+        #expect(hw(60, plugged: false, charging: false).limit == 80)
+    }
+
+    @Test func fullChargeWhenOffOrToppingUp() {
+        #expect(hw(90, battery(enabled: false)).limit == 100)
+        #expect(hw(90, battery(topUp: true)).limit == 100)
+    }
+
+    @Test func heatReallyLowersTheLimit() {
+        let d = hw(70, temp: 41)
+        #expect(d.heatPaused && !d.allow)
+        #expect(d.limit == 50)
+        #expect(d.baseLimit == 80)            // what stays when the daemon exits
+        #expect(hw(70, temp: 38, wasHeatPaused: true).limit == 50)
+        #expect(hw(70, temp: 37, wasHeatPaused: true).limit == 80)
+        #expect(hw(70, battery(enabled: false), temp: 41).limit == 50)
+        #expect(hw(70, battery(heat: false), temp: 45).limit == 80)
+    }
+
+    @Test func saysSoWhenHeatPauseCannotWork() {
+        let d = hw(45, temp: 41)
+        #expect(d.allow)
+        #expect(d.reason == "배터리 41°C — 50% 아래에서는 충전을 멈출 수 없음")
+    }
+
+    @Test func reasons() {
+        #expect(hw(60).reason == "80%까지 충전 중")
+        #expect(hw(78, charging: false).reason == "80% 한도 유지")
+        #expect(hw(80).reason == "80% 도달 — 충전 유지(과충전 방지)")
+        #expect(hw(90, battery(discharge: true), canDischarge: true).discharge)
+        #expect(!hw(90, battery(discharge: true), canDischarge: false).discharge)
+    }
+}
+
+@Suite("TopUpLatch")
+struct TopUpLatchTests {
+    private func active(_ l: inout TopUpLatch, _ percent: Int, plugged: Bool = true, full: Bool = false) -> Bool {
+        l.isActive(requested: true, percent: percent, pluggedIn: plugged, fullyCharged: full)
+    }
+
+    private func requested() -> TopUpLatch {
+        var l = TopUpLatch()
+        l.configLoaded(requested: false)
+        l.configLoaded(requested: true)
+        return l
+    }
+
+    @Test func endsWhenFullAndStaysEnded() {
+        var l = requested()
+        #expect(active(&l, 90))
+        #expect(!active(&l, 100))
+        #expect(!active(&l, 90))              // the app may be closed, so the request is still in the file
+    }
+
+    @Test func endsWhenUnplugged() {
+        var l = requested()
+        #expect(!active(&l, 90, plugged: false))
+        #expect(!active(&l, 90))
+    }
+
+    @Test func fullFlagCountsOnlyNearTheTop() {
+        var l = requested()
+        #expect(active(&l, 80, full: true))   // macOS can report "full" at the limit
+        #expect(!active(&l, 96, full: true))
+    }
+
+    @Test func leftoverRequestAtStartIsIgnoredUntilAskedAgain() {
+        var l = TopUpLatch()
+        l.configLoaded(requested: true)
+        #expect(!active(&l, 60))
+        l.configLoaded(requested: false)
+        l.configLoaded(requested: true)
+        #expect(active(&l, 60))
+    }
+}
