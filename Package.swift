@@ -15,6 +15,7 @@ let coreSources = [
     "Policy.swift",
     "ChargePolicy.swift",
     "FanControl.swift",
+    "DaemonNotice.swift",
 ]
 
 let package = Package(

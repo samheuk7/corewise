@@ -1,4 +1,6 @@
 import AppKit
+import Security
+import ServiceManagement
 
 /// Installs or updates the root control daemon (corewised) from inside the app, so users don't need
 /// Terminal. macOS shows its own administrator-password dialog; the bundled install-daemon.sh is the
@@ -16,6 +18,7 @@ enum DaemonInstaller {
     }
 
     static let installedPath = "/Library/PrivilegedHelperTools/corewised"
+    static let installedPlist = URL(fileURLWithPath: "/Library/LaunchDaemons/local.corewise.daemon.plist")
 
     private static func bundled(_ name: String) -> String? {
         guard let path = Bundle.main.resourceURL?.appendingPathComponent(name).path,
@@ -27,10 +30,32 @@ enum DaemonInstaller {
     static func state() -> State {
         let fm = FileManager.default
         guard fm.fileExists(atPath: installedPath) else { return .notInstalled }
-        if let bundledDaemon = bundled("corewised"), !fm.contentsEqual(atPath: bundledDaemon, andPath: installedPath) {
+        if let bundledDaemon = bundled("corewised"), !sameProgram(bundledDaemon, installedPath) {
             return .outdated
         }
         return .installed
+    }
+
+    /// True when the daemon is switched off in System Settings > General > Login Items & Extensions.
+    /// launchd then skips it at startup, and installing again only starts it until the next restart.
+    static func isBlocked() -> Bool {
+        SMAppService.statusForLegacyPlist(at: installedPlist) == .requiresApproval
+    }
+
+    /// Signing stores the time in the file, so the same code signed twice differs byte for byte.
+    /// The code directory hash leaves that part out: equal hashes mean the same program.
+    private static func sameProgram(_ a: String, _ b: String) -> Bool {
+        if FileManager.default.contentsEqual(atPath: a, andPath: b) { return true }
+        guard let x = codeHash(a), let y = codeHash(b) else { return false }
+        return x == y
+    }
+
+    private static func codeHash(_ path: String) -> Data? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
     }
 
     /// Runs the bundled installer as root after macOS asks for an administrator password.

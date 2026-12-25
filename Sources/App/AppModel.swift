@@ -40,7 +40,10 @@ final class AppModel: ObservableObject {
     @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
     // 제어 데몬 설치 상태 (앱 안에서 설치/업데이트)
     @Published var daemonInstallState: DaemonInstaller.State = DaemonInstaller.state()
+    @Published var daemonBlocked = DaemonInstaller.isBlocked()
     @Published var daemonInstallError: String?
+    /// 데몬 응답이 끊긴 시각 (부팅 후 경과 시간 기준, 잠자기 제외). 응답 중이면 nil.
+    private var daemonSilentSince: TimeInterval?
 
     static let defaultBoostApps = [
         "com.apple.dt.Xcode", "com.apple.FinalCut", "com.apple.Compressor", "com.apple.logic10",
@@ -58,6 +61,11 @@ final class AppModel: ObservableObject {
     private var wsObservers: [NSObjectProtocol] = []
 
     var daemonAlive: Bool { daemon.map { Date().timeIntervalSince($0.timestamp) < StatusThrottle.aliveWindow } ?? false }
+    var daemonNotice: DaemonNotice {
+        let silentFor = daemonSilentSince.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
+        return DaemonNotice.decide(installed: daemonInstallState != .notInstalled, outdated: daemonInstallState == .outdated,
+                                   blocked: daemonBlocked, alive: daemonAlive, silentFor: silentFor)
+    }
     var maxFanRPM: Double? { fans.map(\.actual).max() }
 
     init() {
@@ -114,6 +122,8 @@ final class AppModel: ObservableObject {
         downHistory.add(network.down); upHistory.add(network.up)
         readHistory.add(disk.readRate); writeHistory.add(disk.writeRate)
         if let d = try? Data(contentsOf: Paths.status) { daemon = try? JSON.dec.decode(DaemonStatus.self, from: d) }
+        if daemonAlive { daemonSilentSince = nil }
+        else if daemonSilentSince == nil { daemonSilentSince = ProcessInfo.processInfo.systemUptime }
         // 1회 완충은 전원 분리 또는 100% 도달 시 자동 해제
         if config.battery.topUp, battery.present, !battery.pluggedIn || battery.percent >= 100 {
             config.battery.topUp = false
@@ -123,7 +133,16 @@ final class AppModel: ObservableObject {
     /// macOS 관리자 암호 창을 띄워 앱에 든 데몬을 설치하거나 새 버전으로 바꿈.
     func installDaemon() {
         daemonInstallError = DaemonInstaller.install()
+        let wasMissing = daemonInstallState == .notInstalled
         daemonInstallState = DaemonInstaller.state()
+        daemonBlocked = DaemonInstaller.isBlocked()
+        if wasMissing { daemonSilentSince = nil }   // 방금 설치한 데몬이 시작할 시간을 줌
+    }
+
+    /// 메뉴바 창을 열 때마다 확인: 시스템 설정에서 허용을 바꾸고 돌아오면 안내도 바뀌게 함.
+    func refreshDaemonBlocked() {
+        let blocked = DaemonInstaller.isBlocked()
+        if blocked != daemonBlocked { daemonBlocked = blocked }
     }
 
     func refreshBoost() {

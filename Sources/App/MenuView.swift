@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 /// 메뉴바 팝업: 한눈에 보는 요약 + 자주 쓰는 조작
@@ -53,17 +54,14 @@ struct MenuView: View {
             if model.battery.present { chargeLimitRow }
             if let d = model.daemon, model.daemonAlive {
                 Text(statusLine(d)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                if model.daemonInstallState == .outdated {
-                    daemonActionRow("새 버전의 제어 데몬이 있습니다.", button: "업데이트", warning: false)
-                }
-            } else {
-                daemonActionRow(
-                    model.daemonInstallState == .notInstalled
-                        ? "팬·충전 제어 데몬이 설치돼 있지 않습니다."
-                        : "제어 데몬이 실행 중이 아닙니다.",
-                    button: model.daemonInstallState == .notInstalled ? "설치" : "다시 설치",
-                    warning: true
-                )
+            }
+            switch model.daemonNotice {
+            case .none: EmptyView()
+            case .waiting: Text("제어 데몬이 시작되기를 기다리는 중입니다…").font(.caption).foregroundStyle(.secondary)
+            case .install: daemonActionRow("팬·충전 제어 데몬이 설치돼 있지 않습니다.", button: "설치", warning: true)
+            case .reinstall: daemonActionRow("제어 데몬이 실행 중이 아닙니다.", button: "다시 설치", warning: true)
+            case .blocked: daemonBlockedRow
+            case .update: daemonActionRow("새 버전의 제어 데몬이 있습니다.", button: "업데이트", warning: false)
             }
             if let error = model.daemonInstallError {
                 Text(error).font(.caption2).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -90,7 +88,7 @@ struct MenuView: View {
         .padding(12)
         .frame(width: 430)
         // 창이 닫혀 있는 동안 줄여 읽던 값(프로세스·전체 센서 등)을 열리자마자 채움 (창이 보이게 된 다음 차례에)
-        .onAppear { DispatchQueue.main.async { model.refresh() } }
+        .onAppear { DispatchQueue.main.async { model.refreshDaemonBlocked(); model.refresh() } }
     }
 
     private let labelWidth: CGFloat = 58
@@ -103,6 +101,16 @@ struct MenuView: View {
             Button(button) { model.installDaemon() }
                 .controlSize(.small)
                 .help("관리자 암호를 입력하면 팬·충전 제어 데몬을 설치합니다")
+        }
+    }
+
+    /// macOS 설정에서 데몬의 백그라운드 실행이 꺼져 있을 때. 다시 설치해도 풀리지 않으므로 설정을 열어 줌.
+    private var daemonBlockedRow: some View {
+        HStack(spacing: 6) {
+            Text("macOS 설정에서 제어 데몬이 꺼져 있어 재부팅하면 시작되지 않습니다. 로그인 항목 설정의 백그라운드 목록에서 Corewise(또는 개발자 이름)를 켜세요.")
+                .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("설정 열기") { SMAppService.openSystemSettingsLoginItems() }.controlSize(.small)
         }
     }
 
