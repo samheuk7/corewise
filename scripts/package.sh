@@ -17,8 +17,9 @@ lipo -info build/Corewise.app/Contents/Resources/corewised | grep -q arm64
 lipo -info build/Corewise.app/Contents/Resources/corewised | grep -q x86_64
 
 # Programs are signed with the same identity as the build (ad-hoc "-" when there is none, e.g. on CI).
-IDENT="$(codesign -dvv build/Corewise.app 2>&1 | sed -n 's/^Authority=//p' | head -1)"
-[ -z "$IDENT" ] && IDENT="-"
+# Taken from the built app as a SHA-1, because two certificates can share the same name.
+source scripts/signing.sh
+IDENT="$(signed_identity build/Corewise.app)"
 # The installer itself can only be signed with a "Developer ID Installer" certificate (paid account).
 PKG_IDENT="$( (security find-identity -v 2>/dev/null || true) | awk -F'"' '/Developer ID Installer:/ { print $2; exit }')"
 
