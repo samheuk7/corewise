@@ -120,6 +120,11 @@ struct ReassertTests {
         #expect(!write(allow: true, applied: true, charging: true, periodic: true))
     }
 
+    @Test func clearsLeftoverDischargeAtStart() {
+        // The key stays on if the daemon died while discharging.
+        #expect(ChargePolicy.shouldWriteDischarge(discharge: false, applied: false, firstRun: true, periodic: false))
+    }
+
     @Test func dischargeRewrites() {
         #expect(ChargePolicy.shouldWriteDischarge(discharge: true, applied: false, periodic: false))
         #expect(ChargePolicy.shouldWriteDischarge(discharge: false, applied: true, periodic: false))

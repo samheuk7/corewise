@@ -74,6 +74,8 @@ final class DisplayManager: ObservableObject {
                 DispatchQueue.main.async {
                     guard let i = self.displays.firstIndex(where: { $0.id == d.id }) else { return }
                     self.displays[i].ddc = ok
+                    // 확인하는 사이에 소프트웨어 감광이 걸렸을 수 있으므로 다음 동기화 때 DDC로 다시 맞춘다.
+                    if ok { self.lastSynced = nil }
                     if ok, mx > 0 { self.displays[i].maxValue = Double(mx); self.displays[i].brightness = Double(cur) / Double(mx) }
                 }
             }

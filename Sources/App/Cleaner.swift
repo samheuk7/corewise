@@ -121,7 +121,8 @@ enum Cleaner {
         for d in dirs {
             guard let list = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: nil) else { continue }
             for u in list where u.pathExtension == "app" {
-                guard let b = Bundle(url: u), let id = b.bundleIdentifier, !id.hasPrefix("com.apple.") else { continue }
+                guard let b = Bundle(url: u), let id = b.bundleIdentifier, !id.hasPrefix("com.apple."),
+                      id != Bundle.main.bundleIdentifier else { continue }
                 let name = (b.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
                     ?? (b.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? u.deletingPathExtension().lastPathComponent
                 out.append(AppEntry(url: u, name: name, bundleID: id, size: 0))
@@ -135,9 +136,9 @@ enum Cleaner {
         "HTTPStorages", "WebKit", "Logs", "LaunchAgents", "Application Scripts", "Cookies",
     ]
 
-    /// 특정 앱이 남긴 파일 (번들 ID 또는 앱 이름이 정확히 일치하는 항목만)
-    static func leftovers(for app: AppEntry) -> [CleanItem] {
-        let id = app.bundleID.lowercased()
+    /// 특정 앱이 남긴 파일 (번들 ID 또는 앱 이름이 정확히 일치하는 항목만). 설치된 다른 앱의 파일은 뺀다.
+    static func leftovers(for app: AppEntry, installed: [AppEntry]) -> [CleanItem] {
+        let ids = installed.map(\.bundleID)
         let names = Set([app.name.lowercased(), app.url.deletingPathExtension().lastPathComponent.lowercased()])
         var out: [CleanItem] = []
         for d in leftoverDirs {
@@ -146,7 +147,7 @@ enum Cleaner {
             for u in list {
                 let n = u.lastPathComponent.lowercased()
                 let base = (n as NSString).deletingPathExtension
-                let match = base == id || n.hasPrefix(id + ".") || n.hasSuffix("." + id) || names.contains(base)
+                let match = AppFiles.belongs(n, to: app.bundleID, installed: ids) || names.contains(base)
                 if match { out.append(CleanItem(url: u, size: FileSize.of(u), selected: true)) }
             }
         }

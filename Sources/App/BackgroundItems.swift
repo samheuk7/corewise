@@ -45,8 +45,7 @@ extension Cleaner {
         var paths: [String] = []
         if let p = plist["Program"] as? String { paths.append(p) }
         if let args = plist["ProgramArguments"] as? [String] { paths += args.filter { $0.hasPrefix("/") } }
-        let wrappers: Set<String> = ["/usr/bin/open", "/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/env", "/usr/bin/python3"]
-        let real = paths.filter { !wrappers.contains($0) }
+        let real = paths.filter { !AppFiles.wrappers.contains($0) }
         return real.isEmpty ? Array(paths.prefix(1)) : real
     }
 
@@ -55,11 +54,12 @@ extension Cleaner {
         let l = label.lowercased()
         // 1) 실행 파일이 앱 번들 안에 있음
         for a in installed where programs.contains(where: { $0.hasPrefix(a.url.path + "/") }) { return (a, []) }
-        // 2) 레이블이 번들 ID로 시작
-        for a in installed where l.hasPrefix(a.bundleID.lowercased()) { return (a, []) }
+        // 2) 레이블이 번들 ID로 시작. 여러 앱이 맞으면 가장 구체적인 ID의 앱
+        let named = installed.filter { l == $0.bundleID.lowercased() || l.hasPrefix($0.bundleID.lowercased() + ".") }
+        if let a = named.max(by: { $0.bundleID.count < $1.bundleID.count }) { return (a, []) }
         // 3) 같은 회사 (us.zoom.ZoomDaemon ↔ us.zoom.xos)
         let v = vendor(l)
-        guard v.split(separator: ".").count == 2 else { return (nil, []) }
+        guard v.split(separator: ".").count == 2, !AppFiles.sharedVendors.contains(v) else { return (nil, []) }
         let same = installed.filter { vendor($0.bundleID) == v }
         if same.count == 1 { return (same[0], []) }
         return (nil, same.map(\.name))
@@ -68,18 +68,18 @@ extension Cleaner {
     static func backgroundItems(installed: [AppEntry]) -> [BackgroundItem] {
         let fm = FileManager.default
         var out: [BackgroundItem] = []
-        var referenced = Set<String>()
+        var referenced = Set<String>(), labels = Set<String>()
         for (dir, kind) in launchDirs {
             guard let list = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
             for u in list where u.pathExtension == "plist" {
                 let plist = (NSDictionary(contentsOf: u) as? [String: Any]) ?? [:]
                 let label = plist["Label"] as? String ?? u.deletingPathExtension().lastPathComponent
+                labels.insert(label)
                 guard !isProtectedLabel(label) else { continue }
                 let progs = programPaths(plist)
                 progs.forEach { referenced.insert($0) }
-                let missing = !progs.isEmpty && progs.allSatisfy { !fm.fileExists(atPath: $0) }
                 let (owner, shared) = ownerApp(label: label, programs: progs, installed: installed)
-                let orphan = missing
+                let orphan = AppFiles.isAbandoned(program: plist["Program"] as? String, arguments: plist["ProgramArguments"] as? [String] ?? [])
                 out.append(BackgroundItem(url: u, label: label, kind: kind, program: progs.first,
                                           owner: owner?.name, sharedBy: shared, orphan: orphan, selected: orphan))
             }
@@ -90,7 +90,8 @@ extension Cleaner {
                 guard !isProtectedLabel(label) else { continue }
                 let (owner, shared) = ownerApp(label: label, programs: [u.path], installed: installed)
                 // 어떤 데몬도 실행하지 않고, 소유 앱·공용 앱도 없는 헬퍼 = 잔여
-                let orphan = owner == nil && shared.isEmpty && !referenced.contains(u.path)
+                // (내용을 읽을 수 없는 데몬 plist는 이름으로 연결된 것으로 봄)
+                let orphan = owner == nil && shared.isEmpty && !referenced.contains(u.path) && !labels.contains(label)
                 out.append(BackgroundItem(url: u, label: label, kind: .helper, program: u.path,
                                           owner: owner?.name, sharedBy: shared, orphan: orphan, selected: orphan))
             }
@@ -103,15 +104,14 @@ extension Cleaner {
         all.filter { $0.owner == app.name }.map { var b = $0; b.selected = true; return b }
     }
 
-    static func systemLeftovers(for app: AppEntry) -> [CleanItem] {
-        let id = app.bundleID.lowercased()
+    static func systemLeftovers(for app: AppEntry, installed: [AppEntry]) -> [CleanItem] {
+        let ids = installed.map(\.bundleID)
         var out: [CleanItem] = []
         for d in ["Application Support", "Caches", "Preferences"] {
             let dir = URL(fileURLWithPath: "/Library/\(d)")
             guard let list = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
             for u in list {
-                let n = (u.lastPathComponent.lowercased() as NSString).deletingPathExtension
-                if n == id || n.hasPrefix(id + ".") { out.append(CleanItem(url: u, size: FileSize.of(u), selected: true)) }
+                if AppFiles.belongs(u.lastPathComponent, to: app.bundleID, installed: ids) { out.append(CleanItem(url: u, size: FileSize.of(u), selected: true)) }
             }
         }
         return out

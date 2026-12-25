@@ -476,7 +476,11 @@ final class PhotosState: ObservableObject {
         working = true
         defer { working = false }
         let photos = selectedPhotos
-        let same = photos.filter { FileStamp(path: $0.path) == $0.stamp }
+        // 남길 사진이 그 사이 사라진 묶음은 그대로 둔다.
+        let kept = Set((groups ?? []).filter { group in
+            group.photos.contains { !selected.contains($0.path) && FileStamp(path: $0.path) == $0.stamp }
+        }.flatMap { $0.photos.map(\.path) })
+        let same = photos.filter { kept.contains($0.path) && FileStamp(path: $0.path) == $0.stamp }
         let r = await Cleaner.moveToTrash(same.map { URL(fileURLWithPath: $0.path) })
         let left = Set(r.failed.map { $0.url.path })
         let moved = Set(same.map(\.path)).subtracting(left)

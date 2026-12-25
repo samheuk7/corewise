@@ -48,7 +48,8 @@ enum ChargePolicy {
     }
 
     /// 강제 방전 키를 (다시) 써야 하는지. 방전 중이어야 할 때는 주기적으로 다시 씀.
-    static func shouldWriteDischarge(discharge: Bool, applied: Bool, periodic: Bool) -> Bool {
-        discharge != applied || (discharge && periodic)
+    /// 데몬이 방전 중에 비정상 종료했다면 키가 켜진 채 남아 있으므로, 처음에는 끄는 값이라도 한 번 씀.
+    static func shouldWriteDischarge(discharge: Bool, applied: Bool, firstRun: Bool = false, periodic: Bool) -> Bool {
+        firstRun || discharge != applied || (discharge && periodic)
     }
 }

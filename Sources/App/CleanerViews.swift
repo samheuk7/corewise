@@ -157,9 +157,9 @@ final class UninstallerState: ObservableObject {
 
     func select(_ a: Cleaner.AppEntry) {
         selected = a; leftovers = []; appBackground = []; appSize = 0; loading = true; result = nil; failures = []
-        let all = background
+        let all = background, installed = apps
         Task.detached {
-            let l = Cleaner.leftovers(for: a) + Cleaner.systemLeftovers(for: a), size = FileSize.of(a.url)
+            let l = Cleaner.leftovers(for: a, installed: installed) + Cleaner.systemLeftovers(for: a, installed: installed), size = FileSize.of(a.url)
             let bg = Cleaner.backgroundItems(for: a, all: all)
             await MainActor.run {
                 guard self.selected == a else { return }
@@ -185,10 +185,15 @@ final class UninstallerState: ObservableObject {
         let files = leftovers.filter(\.selected).map(\.url)
         let items = appBackground.filter(\.selected)
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID) { app.terminate() }
-        // Finder는 실행 중인 앱을 옮기지 않으므로 종료될 때까지 최대 5초 기다린다.
+        // 종료될 때까지 최대 5초 기다린다. 저장하지 않은 문서를 묻느라 남아 있으면 앱도 데이터도 건드리지 않는다.
         for _ in 0..<25 {
             try? await Task.sleep(nanoseconds: 200_000_000)
             if NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).isEmpty { break }
+        }
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: a.bundleID).isEmpty else {
+            result = "\(a.name)이(가) 아직 실행 중이라 아무것도 옮기지 않았습니다. 앱에서 작업을 저장하고 종료한 뒤 다시 삭제해 주세요."
+            failures = [TrashFailure(url: a.url, error: NSError(domain: "Corewise", code: 1, userInfo: [NSLocalizedDescriptionKey: "앱이 실행 중입니다."]))]
+            return
         }
         // 앱 본체를 옮기지 못하면 설정과 데이터도 그대로 둔다. (앱은 남고 데이터만 지워지는 일을 막음)
         let body = await Cleaner.moveToTrash([a.url], askFinder: true)
@@ -302,7 +307,7 @@ struct UninstallerPage: View {
                     Button("앱과 관련 파일 삭제…") { confirmApp = true }
                         .buttonStyle(.borderedProminent).tint(.red).disabled(s.loading || s.working)
                 } else {
-                    Text("앱을 선택하면 설정·캐시·컨테이너 등 함께 지울 관련 파일을 찾아 보여줍니다. Apple 기본 앱은 목록에서 제외됩니다.")
+                    Text("앱을 선택하면 설정·캐시·컨테이너 등 함께 지울 관련 파일을 찾아 보여줍니다. Apple 기본 앱과 Corewise는 목록에서 제외됩니다.")
                         .foregroundStyle(.secondary)
                 }
             }

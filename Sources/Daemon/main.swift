@@ -206,7 +206,7 @@ final class Controller {
             do { try ChargeControl.setCharging(allow, bclmLimit: cfg.limit); chargingAllowed = allow }
             catch { reason = "충전 제어 실패: \(error)" }
         }
-        if ChargePolicy.shouldWriteDischarge(discharge: discharge, applied: discharging, periodic: periodic) {
+        if ChargePolicy.shouldWriteDischarge(discharge: discharge, applied: discharging, firstRun: batterySteps == 1, periodic: periodic) {
             do { try ChargeControl.setDischarge(discharge); discharging = discharge }
             catch { reason = "방전 제어 실패: \(error)" }
         }
@@ -285,6 +285,11 @@ final class Controller {
         if tick % 5 == 0 {
             let allowed = Machine.smcWritesAllowed
             if allowed != writesAllowed { print("SMC 쓰기 \(allowed ? "켬" : "끔") (Apple Silicon 실험 설정)") }
+            if writesAllowed && !allowed {
+                // 막아 둔 충전이나 강제 방전이 그대로 남지 않게 되돌림 (팬은 아래에서 자동으로 돌아감)
+                ChargeControl.restoreDefaults()
+                chargingAllowed = true; discharging = false; heatPaused = false; batterySteps = 0
+            }
             writesAllowed = allowed
         }
         if tick % 5 == 1 { batteryStep() }
@@ -314,11 +319,12 @@ final class Controller {
             // F*Md가 없는 구형 Intel(FS!)은 수동 여부를 읽을 수 없으므로 30초마다 다시 걸어 둠
             if !manualActive || (tick % 5 == 0 && hasModeKey && fans.contains { !$0.manual })
                 || (!hasModeKey && tick % 30 == 0) { setManual(true) }
+            // 일부 팬만 읽혔을 때 다른 팬에 쓰지 않도록 SMC 키에는 팬 번호(f.index)를 씀
             for (i, f) in fans.enumerated() {
                 // 초당 최대 상승폭 25%, 하강폭 4% (천천히)
                 let next = FanRamp.next(current: current[i], demand: demand, min: f.min, max: f.max)
                 if abs(next - f.target) >= 30 || tick % 10 == 0 {
-                    do { try SMC.shared.write("F\(i)Tg", next) } catch { message = "\(error)" }
+                    do { try SMC.shared.write("F\(f.index)Tg", next) } catch { message = "\(error)" }
                 }
                 current[i] = next
             }

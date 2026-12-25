@@ -50,5 +50,11 @@ fi
 install -d -m 755 /Library/PrivilegedHelperTools
 install -m 755 -o root -g wheel "$DAEMON_BIN" /Library/PrivilegedHelperTools/corewised
 install -m 644 -o root -g wheel "$PLIST" /Library/LaunchDaemons/local.corewise.daemon.plist
-launchctl bootstrap system /Library/LaunchDaemons/local.corewise.daemon.plist
+# 이전 데몬이 팬을 되돌리고 끝나기 전에는 등록이 실패할 수 있어 최대 10초 동안 다시 시도
+TRIES=0
+until ERR="$(launchctl bootstrap system /Library/LaunchDaemons/local.corewise.daemon.plist 2>&1)"; do
+  TRIES=$((TRIES + 1))
+  if [ "$TRIES" -ge 10 ]; then echo "제어 데몬을 시작하지 못했습니다: $ERR" >&2; exit 1; fi
+  sleep 1
+done
 echo "제어 데몬 설치 완료. 로그: /Library/Logs/corewised.log"

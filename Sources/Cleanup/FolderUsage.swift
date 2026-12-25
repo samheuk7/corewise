@@ -34,6 +34,9 @@ struct FolderUsage: Sendable {
         struct FileID: Hashable { var device: UInt64, inode: UInt64 }
         let names = try FileManager.default.contentsOfDirectory(atPath: root)
         let rootDevice = FileStamp(path: root)?.device
+        // macOS 시스템 볼륨에서는 /Users, /Applications 등이 다른 장치 번호의 데이터 볼륨에 있으므로 함께 센다.
+        let onSystemVolume = rootDevice == FileStamp(path: "/")?.device
+        let dataDevice = onSystemVolume ? FileStamp(path: "/System/Volumes/Data")?.device : nil
         var linked = Set<FileID>()
         var usage = FolderUsage(root: root, entries: [], largeFiles: [], skipped: .init())
         var seen = 0
@@ -42,7 +45,7 @@ struct FolderUsage: Sendable {
             try Task.checkCancellation()
             let path = root == "/" ? "/" + name : root + "/" + name
             guard let stamp = FileStamp(path: path) else { usage.skipped.unreadable += 1; continue }
-            guard stamp.device == rootDevice else { continue }
+            guard stamp.device == rootDevice || stamp.device == dataDevice else { continue }
             if stamp.isCloudOnly { usage.skipped.cloudOnly += 1; continue }
             guard stamp.kind == .file || stamp.kind == .folder else { continue }
 

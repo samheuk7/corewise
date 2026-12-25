@@ -89,4 +89,12 @@ final class MaintenanceTests: XCTestCase {
         XCTAssertTrue(CleanSchedule.isInUse("com.example.App.helper", running: running))
         XCTAssertFalse(CleanSchedule.isInUse("com.example.Apple", running: running))
     }
+
+    func testVendorFoldersOfRunningAppsAreInUse() {
+        let running: Set<String> = ["com.google.Chrome", "org.mozilla.firefox"]
+        XCTAssertTrue(CleanSchedule.isInUse("Google", running: running))
+        XCTAssertTrue(CleanSchedule.isInUse("Firefox", running: running))
+        XCTAssertFalse(CleanSchedule.isInUse("Homebrew", running: running))
+        XCTAssertFalse(CleanSchedule.isInUse("com", running: running))
+    }
 }

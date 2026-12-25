@@ -26,11 +26,12 @@ struct CleanSchedule: Codable, Equatable, Sendable {
     static let categories: Set<String> = ["caches", "logs", "xcode"]
 
     /// 실행 중인 앱의 캐시인지. 번들 ID가 같거나 그 앱의 도우미(com.example.app.helper)면 건너뛴다.
+    /// 회사나 앱 이름으로 된 폴더(Google, Firefox, JetBrains)도 번들 ID에 그 이름이 있으면 건너뛴다.
     static func isInUse(_ name: String, running: Set<String>) -> Bool {
         let name = name.lowercased()
         return running.contains { id in
             let id = id.lowercased()
-            return name == id || name.hasPrefix(id + ".")
+            return name == id || name.hasPrefix(id + ".") || id.split(separator: ".").dropFirst().contains { $0 == name }
         }
     }
 }

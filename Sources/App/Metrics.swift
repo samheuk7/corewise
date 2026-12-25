@@ -156,6 +156,7 @@ final class NetworkSampler {
         guard getifaddrs(&head) == 0, let first = head else { return NetworkSnapshot(down: 0, up: 0) }
         defer { freeifaddrs(head) }
         var ip: String?, iface: String?
+        var now32: [String: (UInt32, UInt32)] = [:]   // 빠진 어댑터는 잊어, 다시 꽂아 0부터 셀 때 속도가 튀지 않게 함
         var p: UnsafeMutablePointer<ifaddrs>? = first
         while let a = p {
             defer { p = a.pointee.ifa_next }
@@ -165,7 +166,7 @@ final class NetworkSampler {
                 let d = data.assumingMemoryBound(to: if_data.self).pointee
                 // 32비트 카운터 랩어라운드를 고려해 누적
                 if let (pi, po) = last32[name] { accI += UInt64(d.ifi_ibytes &- pi); accO += UInt64(d.ifi_obytes &- po) }
-                last32[name] = (d.ifi_ibytes, d.ifi_obytes)
+                now32[name] = (d.ifi_ibytes, d.ifi_obytes)
             } else if addr.pointee.sa_family == UInt8(AF_INET), ip == nil {
                 var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                 if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
@@ -173,6 +174,7 @@ final class NetworkSampler {
                 }
             }
         }
+        last32 = now32
         let now = Date()
         defer { prev = (accI, accO, now) }
         guard let pr = prev else { return NetworkSnapshot(down: 0, up: 0, interface: iface, localIP: ip) }
