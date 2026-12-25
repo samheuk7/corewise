@@ -41,6 +41,7 @@ $TC/strip -x $APP/Contents/MacOS/Corewise
 cp Resources/Info.plist $APP/Contents/Info.plist
 cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 cp Resources/carriers.json $APP/Contents/Resources/carriers.json
+cp LICENSE $APP/Contents/Resources/LICENSE
 cp -R Resources/ko.lproj Resources/en.lproj $APP/Contents/Resources/
 # 앱이 관리자 암호 창으로 데몬을 직접 설치할 수 있게 데몬과 설치 스크립트를 함께 넣음 (서명 순서: 데몬 → 앱)
 # 서명 인증서: 키체인의 Developer ID / Apple Development 인증서가 있으면 그걸로 서명한다.
