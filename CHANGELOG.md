@@ -1,5 +1,23 @@
 # 바뀐 점
 
+## 1.6.2
+
+- **Windows판 영어 UI 지원**: Windows 시스템 언어가 한국어가 아니면 트레이·대시보드·모든 페이지와 안내 문구가 영어로 표시됩니다.
+- **잠자기 방지 상태 안내 보강**: "화면도 켜 두기"가 꺼져 있을 때 상태 문구에 `(화면은 평소처럼 꺼짐)` 안내를 함께 표시합니다.
+
+### English
+- **Windows English UI support**: Corewise for Windows now automatically switches to English across the tray, dashboard, pages, and notices when the OS UI language is not Korean.
+- **Keep Awake status clarity**: When "Keep display on" is off, the status line now clarifies `(display still sleeps)`.
+
+## 1.6.1
+
+- 제어 데몬 소켓(`/Library/Application Support/Corewise/control.sock`)의 권한을 `root:admin (0660)`으로 제한해 관리자 계정의 서명된 Corewise 앱만 팬·충전·터보 설정을 바꿀 수 있도록 보안을 강화했습니다.
+- 앱 아이콘의 불필요한 메타데이터를 제거했습니다.
+
+### English
+- Restricted the control daemon socket to `root:admin (0660)` so only the signed Corewise app running in an administrator account can change fan, charge and turbo settings.
+- Removed unnecessary metadata from app icon assets.
+
 ## 1.6.0
 
 ### Windows (베타)
