@@ -2,7 +2,8 @@
 
 <p align="center"><img src="Resources/AppIcon-1024.png" width="160" alt="Corewise 아이콘"></p>
 
-> **[💖 개발자 후원 (GitHub Sponsors)](https://github.com/sponsors/samheuk7)** · **[☕ Buy Me a Coffee](https://buymeacoffee.com/sanbeom)**
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-후원하기-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/samheuk7)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-커피%20한%20잔%20후원-ffdd00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/sanbeom)
 
 모든 Mac(Intel · T2 · Apple Silicon)용 성능·사용량 통합 메뉴바 앱. Universal 바이너리(arm64 + x86_64), macOS 15 이상.
 
@@ -133,9 +134,17 @@ push와 pull request마다 GitHub Actions가 빌드와 테스트를 실행합니
 - 이 소프트웨어는 MIT 라이선스에 따라 "있는 그대로" 제공되며 어떤 보증도 하지 않습니다. 사용으로 생긴 과열, 배터리, 하드웨어 문제나 데이터 손실에 대해 개발자는 책임지지 않으니 본인 판단으로 사용하세요.
 - Apple, Mac, macOS는 Apple Inc.의 상표이며, Corewise는 Apple과 관계없는 개인 프로젝트입니다.
 
-## 개발자 · 후원 및 라이선스
+## 개발자 · 라이선스
 
 - **개발자**: 김태범 (TaeBeom Kim)
 - **문의 및 기능 요청**: [GitHub Issues](https://github.com/samheuk7/corewise/issues)
-- **후원하기**: [💖 GitHub Sponsors (samheuk7)](https://github.com/sponsors/samheuk7) · [☕ Buy Me a Coffee (sanbeom)](https://buymeacoffee.com/sanbeom) — 다양한 Mac 기종 대응과 지속적인 기능 개선에 큰 힘이 됩니다. 후원금은 **Apple Developer Program 연간 멤버십($99/년)** 충당과 **Windows 11 앱의 실제 환경 테스트·오류 재현을 위한 Windows 테스트 PC 마련**에 사용합니다. 이 멤버십으로 macOS 앱 코드 서명·공증(notarization)을 진행해 보안 경고 없이 안전하게 설치할 수 있도록 지원하고, 향후 플랫폼 배포에도 활용할 예정입니다. *(앱 내 **설정 > 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.)*
 - **라이선스**: [MIT License](LICENSE) — 저작권 표시와 라이선스 문구를 남기면 누구나 자유롭게 사용·수정·배포할 수 있습니다.
+
+## 후원하기 (Support)
+
+Corewise가 도움이 되셨다면 아래 링크를 통해 개발을 응원해 주세요. 앱 내 **설정 > 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.
+
+후원금은 Apple Developer Program 연간 멤버십($99/년)과 Windows 11 앱의 실제 환경 테스트·오류 재현을 위한 Windows 테스트 PC 마련, 지속적인 기능 개선에 사용합니다.
+
+- [GitHub Sponsors](https://github.com/sponsors/samheuk7)
+- [Buy Me a Coffee](https://buymeacoffee.com/sanbeom)
