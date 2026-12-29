@@ -19,7 +19,7 @@ Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later):
 - **First run:** nothing is controlled until you choose features in the welcome window.
 - **Updates:** once a day the app reads the release list on GitHub and tells you about a new version once after you start or restart your Mac. It never installs anything by itself; turn it off in Settings.
 - **Remove:** Dashboard > Settings > Uninstall Corewise, or `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
-- **Windows:** a Windows 11 (64-bit) beta is in `Corewise-<version>-windows-x64.zip`: unzip it and run `Corewise.exe`. Monitoring, internet outage log and cleanup tools; no fan or charge control; Korean only.
+- **Windows:** a Windows 11 (64-bit) beta is in `Corewise-<version>-windows-x64.zip`: unzip it and run `Corewise.exe`. Monitoring, internet outage log and cleanup tools; no fan or charge control; supports Korean and English.
 - **Notes:** only the signed Corewise app in an administrator account can change fan, charge and turbo settings: the daemon checks both code signature and admin group. Don't run another fan control app at the same time. Corewise uses undocumented SMC keys and comes with no warranty.
 - **Issues:** reports in English are welcome at [Issues](https://github.com/samheuk7/corewise/issues). Please include the output of `sudo /Library/PrivilegedHelperTools/corewised --probe`.
 
@@ -99,7 +99,7 @@ Windows 11(64비트)에서 쓸 수 있습니다.
 1. [Releases](https://github.com/samheuk7/corewise/releases)에서 `Corewise-버전-windows-x64.zip`을 받아 압축을 풀고 `Corewise.exe`를 실행합니다.
 2. 아직 서명하지 않은 앱이라 파란 경고 창이 나올 수 있습니다. **추가 정보**를 누른 뒤 **실행**을 누릅니다.
 
-모니터링, 인터넷 감시, 정리, 보안 점검, 앱 업데이트를 쓸 수 있습니다. 팬 제어와 충전 한도는 없고, 화면은 한국어로만 나옵니다. CPU 온도를 보려면 [PawnIO](https://pawnio.eu) 드라이버를 따로 설치해야 합니다.
+모니터링, 인터넷 감시, 정리, 보안 점검, 앱 업데이트를 쓸 수 있습니다. 팬 제어와 충전 한도는 없고, 한국어와 영어를 지원합니다. CPU 온도를 보려면 [PawnIO](https://pawnio.eu) 드라이버를 따로 설치해야 합니다.
 
 ## 주의 및 면책
 - 팬·충전 제어는 Apple이 공개하지 않은 SMC 키(`Ftst`, `F*Md`, `F*Tg`, `CHTE`, `CHIE` 등)를 씁니다. 기종이나 macOS 업데이트에 따라 동작이 달라지거나 멈출 수 있습니다.
