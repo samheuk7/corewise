@@ -2,8 +2,7 @@
 
 <p align="center"><img src="Resources/AppIcon-1024.png" width="160" alt="Corewise 아이콘"></p>
 
-[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-후원하기-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/samheuk7)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-커피%20한%20잔%20후원-ffdd00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/sanbeom)
+> **[💖 개발자 후원 (GitHub Sponsors)](https://github.com/sponsors/samheuk7)** · **[☕ Buy Me a Coffee](https://buymeacoffee.com/sanbeom)**
 
 모든 Mac(Intel · T2 · Apple Silicon)용 성능·사용량 통합 메뉴바 앱. Universal 바이너리(arm64 + x86_64), macOS 15 이상.
 
@@ -21,7 +20,7 @@ Corewise is a menu bar app for Intel and Apple Silicon Macs (macOS 15 or later):
 - **Updates:** once a day the app reads the release list on GitHub and tells you about a new version once after you start or restart your Mac. It never installs anything by itself; turn it off in Settings.
 - **Remove:** Dashboard > Settings > Uninstall Corewise, or `sudo /Applications/Corewise.app/Contents/Resources/uninstall.sh`
 - **Windows:** a Windows 11 (64-bit) beta is in `Corewise-<version>-windows-x64.zip`: unzip it and run `Corewise.exe`. Monitoring, internet outage log and cleanup tools; no fan or charge control; Korean only.
-- **Notes:** only the Corewise app itself can change fan, charge and turbo settings: the daemon checks its code signature. Don't run another fan control app at the same time. Corewise uses undocumented SMC keys and comes with no warranty (MIT License).
+- **Notes:** only the signed Corewise app in an administrator account can change fan, charge and turbo settings: the daemon checks both code signature and admin group. Don't run another fan control app at the same time. Corewise uses undocumented SMC keys and comes with no warranty.
 - **Issues:** reports in English are welcome at [Issues](https://github.com/samheuk7/corewise/issues). Please include the output of `sudo /Library/PrivilegedHelperTools/corewised --probe`.
 
 </details>
@@ -102,49 +101,19 @@ Windows 11(64비트)에서 쓸 수 있습니다.
 
 모니터링, 인터넷 감시, 정리, 보안 점검, 앱 업데이트를 쓸 수 있습니다. 팬 제어와 충전 한도는 없고, 화면은 한국어로만 나옵니다. CPU 온도를 보려면 [PawnIO](https://pawnio.eu) 드라이버를 따로 설치해야 합니다.
 
-### 소스에서 빌드
-Xcode가 설치된 Mac에서:
-```bash
-./build.sh
-sudo ./install.sh
-```
-
-### 테스트
-팬 커브·긴급 냉각, 충전 한도·재충전 구간·고온 일시정지, 팬 RPM 변화 속도, 설정 파일 읽기, 중복 파일 판별과 정리 제외 규칙은 단위 테스트로 검사합니다.
-SMC나 root 권한 없이 실행됩니다.
-```bash
-swift test
-```
-화면 문구를 추가하거나 바꾸면 `scripts/check-localization.py`로 빠진 영어 번역을 확인합니다. 원문은 `L("한국어")`로 쓰고, 번역은 `Resources/en.lproj/Localizable.strings`에 넣습니다.
-버전마다 바뀐 점은 `CHANGELOG.md`에 적습니다. 배포 스크립트가 해당 버전의 내용을 GitHub 릴리스 설명에 넣습니다.
-`Package.swift`는 테스트 전용입니다. 앱과 데몬 빌드는 계속 `build.sh`가 담당합니다.
-push와 pull request마다 GitHub Actions가 빌드와 테스트를 실행합니다.
-
-### 확인 · 제거
-팬 상태 확인: `build/corewised --probe`  ·  전체 SMC 키 덤프: `build/corewised --dump`
-제거: `sudo ./uninstall.sh`
-
-> Macs Fan Control 등 다른 팬 제어 앱과 동시에 쓰면 서로 덮어씁니다. 하나만 쓰세요.
-
 ## 주의 및 면책
 - 팬·충전 제어는 Apple이 공개하지 않은 SMC 키(`Ftst`, `F*Md`, `F*Tg`, `CHTE`, `CHIE` 등)를 씁니다. 기종이나 macOS 업데이트에 따라 동작이 달라지거나 멈출 수 있습니다.
 - **시스템 자동**을 뺀 모든 팬 모드에서 CPU·GPU 온도가 긴급 기준(Intel 97°C / Apple Silicon 105°C)에 닿으면 팬을 최대로 돌리고, 기준보다 7°C 낮아지면 풉니다. 팬에 쓰기가 계속 실패하면 macOS 자동 제어로 돌려줍니다. 시스템 자동에서는 macOS가 직접 냉각합니다.
 - 충전 한도를 하드웨어에 저장하지 못하는 Mac에서는 한도에 닿기 전에 잠들거나 종료하면 그동안 한도를 넘겨 충전될 수 있습니다.
 - **Apple Silicon 팬·충전 제어는 아직 실험 단계라 기본으로 꺼져 있습니다.** 실제 Apple Silicon Mac에서 시험하지 않은 SMC 쓰기이기 때문입니다. 꺼져 있을 때는 온도·팬·배터리를 보여 주기만 하고, 팬과 충전은 macOS 자동 제어가 맡습니다. 직접 시험하려면 `sudo touch "/Library/Application Support/Corewise/apple-silicon-writes"`로 켜고, 끄려면 그 파일을 지우세요.
-- 이 소프트웨어는 MIT 라이선스에 따라 "있는 그대로" 제공되며 어떤 보증도 하지 않습니다. 사용으로 생긴 과열, 배터리, 하드웨어 문제나 데이터 손실에 대해 개발자는 책임지지 않으니 본인 판단으로 사용하세요.
+- 이 소프트웨어는 "있는 그대로" 제공되며 어떤 보증도 하지 않습니다. 사용으로 생긴 과열, 배터리, 하드웨어 문제나 데이터 손실에 대해 개발자는 책임지지 않으니 본인 판단으로 사용하세요.
 - Apple, Mac, macOS는 Apple Inc.의 상표이며, Corewise는 Apple과 관계없는 개인 프로젝트입니다.
+- Macs Fan Control 등 다른 팬 제어 앱과 동시에 쓰면 서로 덮어씁니다. 하나만 쓰세요.
 
-## 개발자 · 라이선스
+## 개발자 · 후원 및 개인정보 처리방침
 
 - **개발자**: 김태범 (TaeBeom Kim)
 - **문의 및 기능 요청**: [GitHub Issues](https://github.com/samheuk7/corewise/issues)
-- **라이선스**: [MIT License](LICENSE) — 저작권 표시와 라이선스 문구를 남기면 누구나 자유롭게 사용·수정·배포할 수 있습니다.
-
-## 후원하기 (Support)
-
-Corewise가 도움이 되셨다면 아래 링크를 통해 개발을 응원해 주세요. 앱 내 **설정 > 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.
-
-후원금은 Apple Developer Program 연간 멤버십($99/년)과 Windows 11 앱의 실제 환경 테스트·오류 재현을 위한 Windows 테스트 PC 마련, 지속적인 기능 개선에 사용합니다.
-
-- [GitHub Sponsors](https://github.com/sponsors/samheuk7)
-- [Buy Me a Coffee](https://buymeacoffee.com/sanbeom)
+- **개인정보 처리방침**: [PRIVACY.md](PRIVACY.md)
+- **후원하기**: [💖 GitHub Sponsors (samheuk7)](https://github.com/sponsors/samheuk7) · [☕ Buy Me a Coffee (sanbeom)](https://buymeacoffee.com/sanbeom) — 다양한 Mac 기종 대응과 지속적인 기능 개선에 큰 힘이 됩니다. 후원금은 **Apple Developer Program 연간 멤버십($99/년)** 충당에도 사용합니다. 이 멤버십으로 macOS 앱 코드 서명·공증(notarization)을 진행해 보안 경고 없이 안전하게 설치할 수 있도록 지원하고, 향후 플랫폼 배포에도 활용할 예정입니다. *(앱 내 **설정 > 개발자 후원 및 응원** 카드와 메뉴바 창의 **후원** 버튼에서도 바로 이동할 수 있습니다.)*
+- **저작권**: © 2026 TaeBeom Kim. All rights reserved. (실행 파일 배포 전용 저장소)
