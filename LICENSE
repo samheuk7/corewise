@@ -1,21 +1,19 @@
-MIT License
+Corewise Software License (All Rights Reserved)
 
-Copyright (c) 2026 김태범 (TaeBeom Kim)
+Copyright (c) 2026 김태범 (TaeBeom Kim). All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. 라이선스 부여 (Grant of License)
+본 소프트웨어(Corewise)와 관련 문서의 모든 저작권 및 지적재산권은 저작권자에게 있습니다.
+사용자는 본인이 소유하거나 관리하는 개인 기기에서 본 소프트웨어를 설치하고 실행할 수 있는 비독점적·양도 불가 사용권을 부여받습니다.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. 제한 사항 (Restrictions)
+저작권자의 사전 서면 동의 없이 다음 행위를 금지합니다.
+- 본 소프트웨어의 전체 또는 일부를 복제, 재배포, 재판매, 대여 또는 공중 송신하는 행위
+- 소스 코드를 추출하기 위한 역컴파일, 리버스 엔지니어링 또는 변조 행위
+- 저작권 표시, 상표 또는 라이선스 안내를 제거하거나 변경하는 행위
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. 제3자 오픈소스 구성 요소 (Third-Party Open Source)
+본 소프트웨어와 함께 사용되거나 별도 설치되는 제3자 오픈소스 구성 요소는 각 해당 오픈소스 라이선스를 따르며, 상세 고지는 THIRD_PARTY_LICENSES 문서를 참고하십시오.
+
+4. 보증 부인 및 책임 제한 (Disclaimer & Limitation of Liability)
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
